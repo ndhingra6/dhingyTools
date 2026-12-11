@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f8fafc">
+  <title>Friend Atlas</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="vendor/leaflet.markercluster/MarkerCluster.css">
+  <link rel="stylesheet" href="css/app.css">
+  <script src="vendor/leaflet/leaflet.js" defer></script>
+  <script src="vendor/leaflet.markercluster/leaflet.markercluster.js" defer></script>
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <div id="fatal" class="fatal" role="alert" hidden></div>
+
+  <!-- Sign in (server mode) -->
+  <div id="auth-screen" class="auth-screen" hidden>
+    <form id="auth-form" class="auth-card" novalidate>
+      <div class="brand brand-lg"><img src="favicon.svg" alt="" width="28" height="28"> Friend Atlas</div>
+      <h1 id="auth-title">Sign in</h1>
+      <p id="auth-subtitle" class="muted"></p>
+      <label>Username
+        <input name="username" autocomplete="username" required maxlength="64" autocapitalize="none" spellcheck="false">
+      </label>
+      <label>Password
+        <input name="password" type="password" autocomplete="current-password" required maxlength="200">
+      </label>
+      <p id="auth-error" class="form-error" role="alert"></p>
+      <button id="auth-submit" class="btn primary block" type="submit">Sign in</button>
+      <button id="auth-switch" class="link-btn" type="button">Create an account</button>
+    </form>
+  </div>
+
+  <div id="app" class="app" hidden>
+    <aside id="sidebar" class="sidebar" aria-label="Friends">
+      <header class="sidebar-header">
+        <div class="brand"><img src="favicon.svg" alt="" width="22" height="22"> Friend Atlas</div>
+        <div id="account" class="account" hidden>
+          <span id="account-name" class="muted"></span>
+          <button id="logout-btn" class="btn ghost small" type="button">Sign out</button>
+        </div>
+        <button id="sidebar-close" class="icon-btn mobile-only" type="button" aria-label="Close sidebar">✕</button>
+      </header>
+
+      <div id="local-banner" class="banner" hidden>
+        <strong>Local mode.</strong> Friends are saved in this browser only. Run the server for accounts and sync.
+      </div>
+
+      <div id="list-view" class="list-view">
+        <div class="sidebar-controls">
+          <button id="add-friend-btn" class="btn primary block" type="button">+ Add friend</button>
+          <input id="friend-search" class="search" type="search" placeholder="Search name, job, school, notes…" aria-label="Search friends">
+          <div class="group-controls">
+            <label>Group by
+              <select id="group-mode">
+                <option value="proximity">Nearby</option>
+                <option value="state">State</option>
+                <option value="region">Region</option>
+              </select>
+            </label>
+            <label id="radius-wrap">within <select id="group-radius" aria-label="Grouping distance"></select></label>
+          </div>
+          <div id="area-chip" class="area-chip" hidden></div>
+        </div>
+        <div id="friend-list" class="friend-list"></div>
+      </div>
+
+      <section id="friend-details" class="friend-details" hidden aria-live="polite"></section>
+
+      <footer class="sidebar-footer">
+        <span id="friend-count" class="muted"></span>
+        <span class="footer-actions">
+          <button id="export-btn" class="btn ghost small" type="button" title="Download a backup of your friends (JSON)">Export</button>
+          <button id="import-btn" class="btn ghost small" type="button" title="Add friends from a backup file">Import</button>
+          <input id="import-file" type="file" accept="application/json,.json" hidden>
+        </span>
+      </footer>
+    </aside>
+
+    <main class="map-wrap">
+      <div id="map" class="map" aria-label="Map of friends"></div>
+
+      <div class="map-toolbar">
+        <button id="sidebar-toggle" class="btn mobile-only" type="button" aria-label="Show friends list">☰ Friends</button>
+        <div class="area-search">
+          <input id="area-search" type="search" placeholder="Find a state, region or city…" autocomplete="off"
+                 role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="area-results" aria-label="Find a state, region or city">
+          <ul id="area-results" class="area-results" role="listbox" hidden></ul>
+        </div>
+        <select id="region-select" aria-label="Select a region">
+          <option value="">Regions…</option>
+        </select>
+        <button id="fit-friends" class="btn" type="button" title="Zoom to show all friends">⤢ Friends</button>
+        <button id="reset-view" class="btn" type="button" title="Clear the selection and show the whole country">Reset</button>
+        <div class="layers">
+          <button id="layers-btn" class="btn" type="button" aria-expanded="false" aria-controls="layers-panel" title="State colors, regions, time zones and more">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></svg>
+            Layers <span id="layers-count" class="layers-count" hidden></span>
+          </button>
+          <div id="layers-panel" class="layers-panel" role="group" aria-label="Map layers" hidden>
+            <div class="layers-section">
+              <div class="layers-title" id="state-colors-label">State colors</div>
+              <div class="segmented" role="radiogroup" aria-labelledby="state-colors-label">
+                <label title="Colors shift gradually from state to state across the country"><input type="radio" name="state-colors" value="gradient" checked><span><i class="seg-swatch" data-swatch="gradient" aria-hidden="true"></i>Gradient</span></label>
+                <label title="Neighboring states always get different colors"><input type="radio" name="state-colors" value="patchwork"><span><i class="seg-swatch" data-swatch="patchwork" aria-hidden="true"></i>Patchwork</span></label>
+              </div>
+              <div id="gradient-options" class="gradient-options">
+                <div class="layers-subtitle" id="gradient-palette-label">Gradient colors</div>
+                <div class="segmented" role="radiogroup" aria-labelledby="gradient-palette-label">
+                  <label><input type="radio" name="gradient-palette" value="rainbow" checked><span>Rainbow</span></label>
+                  <label><input type="radio" name="gradient-palette" value="custom"><span>My colors</span></label>
+                </div>
+                <button id="edit-gradient" class="btn small custom-colors-btn" type="button" hidden>
+                  <span id="custom-strip" class="custom-strip" aria-hidden="true"></span><span>Change colors…</span>
+                </button>
+              </div>
+              <p class="layers-note" id="state-colors-note" hidden>Hidden while region shading or time zones are on.</p>
+            </div>
+            <div class="layers-section">
+              <div class="layers-title" id="region-shading-label">Shade regions</div>
+              <div class="segmented" role="radiogroup" aria-labelledby="region-shading-label">
+                <label><input type="radio" name="region-shading" value="off" checked><span>Off</span></label>
+                <label><input type="radio" name="region-shading" value="regions"><span>4 regions</span></label>
+                <label><input type="radio" name="region-shading" value="divisions"><span>9 divisions</span></label>
+              </div>
+            </div>
+            <label class="switch-row">
+              <span><strong>Time zones</strong><small>Zone borders, local times and the difference between zones</small></span>
+              <input id="toggle-timezones" class="switch" type="checkbox" role="switch">
+            </label>
+            <label class="switch-row" id="live-layer-row" hidden>
+              <span><strong>Live locations</strong><small>Friends sharing their location with you through OwnTracks</small></span>
+              <input id="toggle-live" class="switch" type="checkbox" role="switch">
+            </label>
+            <label class="switch-row">
+              <span><strong>City dots</strong><small>Click a city to see friends around it</small></span>
+              <input id="toggle-cities" class="switch" type="checkbox" role="switch" checked>
+            </label>
+          </div>
+        </div>
+        <label class="theme-switch" title="Dark mode">
+          <span class="theme-icon" aria-hidden="true">☀︎</span>
+          <input id="theme-toggle" class="switch" type="checkbox" role="switch" aria-label="Dark mode">
+          <span class="theme-icon" aria-hidden="true">☾</span>
+        </label>
+      </div>
+
+      <div id="legends" class="legends" hidden></div>
+
+      <div id="pick-banner" class="pick-banner" hidden>
+        Click the map where <strong id="pick-name"></strong> lives.
+        <button id="pick-cancel" class="btn small" type="button">Cancel</button>
+      </div>
+      <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    </main>
+  </div>
+
+  <!-- Add / edit friend -->
+  <dialog id="friend-dialog" class="dialog" aria-labelledby="friend-form-title">
+    <form id="friend-form" novalidate>
+      <header class="dialog-header">
+        <h2 id="friend-form-title">Add a friend</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Close">✕</button>
+      </header>
+      <div class="dialog-body form-grid">
+        <label class="span-2"><span>Name <span class="req" aria-hidden="true">*</span></span>
+          <input name="name" required maxlength="120" autocomplete="off">
+        </label>
+        <label>Occupation
+          <input name="occupation" maxlength="120" autocomplete="off">
+        </label>
+        <label>University
+          <input name="university" maxlength="160" autocomplete="off">
+        </label>
+        <label class="span-2">Phone
+          <input name="phone" type="tel" maxlength="40" autocomplete="off">
+        </label>
+        <fieldset class="span-2 address">
+          <legend>Address</legend>
+          <label class="span-3">Street
+            <input name="street" maxlength="200" autocomplete="off">
+          </label>
+          <label>City
+            <input name="city" maxlength="100" autocomplete="off">
+          </label>
+          <label>State
+            <select name="state"><option value="">—</option></select>
+          </label>
+          <label>ZIP
+            <input name="zip" maxlength="10" inputmode="numeric" autocomplete="off">
+          </label>
+          <div class="location-row span-3">
+            <p id="location-status" class="location-status" aria-live="polite"></p>
+            <div class="location-actions">
+              <button id="locate-btn" type="button" class="btn small">Find address</button>
+              <button id="pick-btn" type="button" class="btn small ghost">Place pin on map</button>
+            </div>
+          </div>
+        </fieldset>
+        <label class="span-2">How you know them
+          <textarea name="notes" rows="4" maxlength="5000" placeholder="e.g. College roommate at UT, 2015–2019. Loves hiking."></textarea>
+        </label>
+      </div>
+      <p id="friend-form-error" class="form-error dialog-error" role="alert"></p>
+      <footer class="dialog-footer">
+        <button type="button" class="btn ghost" data-close>Cancel</button>
+        <button id="friend-save" type="submit" class="btn primary">Save friend</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- Live location setup (filled in by js/live.js) -->
+  <dialog id="color-dialog" class="dialog color-dialog" aria-labelledby="color-dialog-title"></dialog>
+  <dialog id="live-dialog" class="dialog" aria-label="Share live location"></dialog>
+
+  <!-- Generic confirmation -->
+  <dialog id="confirm-dialog" class="dialog dialog-sm">
+    <form method="dialog">
+      <div class="dialog-body">
+        <h2 data-title></h2>
+        <p data-message></p>
+      </div>
+      <footer class="dialog-footer">
+        <button type="button" class="btn ghost" data-cancel>Cancel</button>
+        <button type="submit" class="btn primary" value="ok" data-ok>OK</button>
+      </footer>
+    </form>
+  </dialog>
+</body>
+</html>

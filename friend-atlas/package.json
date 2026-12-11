@@ -1,0 +1,29 @@
+{
+  "name": "friend-atlas",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Interactive map of the USA for keeping track of where your friends live, with accounts, geocoding, proximity grouping, region and time zone layers, and opt-in OwnTracks live locations.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning server/index.js",
+    "dev": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning --watch server/index.js",
+    "test": "node --disable-warning=ExperimentalWarning --test",
+    "build:data": "node scripts/build-data.mjs",
+    "build:timezones": "node scripts/build-timezones.mjs",
+    "vendor": "node scripts/vendor.mjs"
+  },
+  "dependencies": {
+    "express": "^5.1.0"
+  },
+  "devDependencies": {
+    "all-the-cities": "^3.1.0",
+    "leaflet": "1.9.4",
+    "leaflet.markercluster": "1.5.3",
+    "mapshaper": "^0.6.121",
+    "topojson-client": "^3.1.0",
+    "us-atlas": "^3.0.1"
+  }
+}

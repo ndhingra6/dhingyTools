@@ -1,0 +1,29 @@
+# Render Blueprint: one web service plus a 1 GB disk that keeps the SQLite
+# database between deploys. In the Render dashboard choose New > Blueprint
+# and pick this repository. Step-by-step guide: docs/GETTING-STARTED.md.
+#
+# If Render reports a problem with this file, skip it and create the service
+# by hand with the same settings (the guide shows how).
+services:
+  - type: web
+    name: friend-atlas
+    runtime: node
+    plan: starter # disks need a paid instance type
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/session
+    disk:
+      name: data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_PATH
+        value: /var/data/friend-atlas.db
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: TRUST_PROXY
+        value: "true"
