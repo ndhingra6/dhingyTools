@@ -6,8 +6,8 @@ export const CONFIG = {
   // For OpenStreetMap's own tiles (light only) use:
   //   url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
   tiles: {
-    light: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png?cb1_5oya_1_27ccb48fa8db63075a526945',
-    dark: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?cb1_5oya_1_27ccb48fa8db63075a526945',
+    light: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png?key=cb1_5oya_1_27ccb48fa8db63075a526945',
+    dark: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?key=cb1_5oya_1_27ccb48fa8db63075a526945',
     options: {
       subdomains: 'abcd',
       maxZoom: 19,
