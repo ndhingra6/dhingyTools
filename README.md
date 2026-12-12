@@ -11,6 +11,9 @@ Open `index.html` and edit the `TOOLS` array near the top. Each entry has:
 `name`, `icon` (emoji or inline `<svg>`), `description`, `cost`, `requirements`, `url`, and optional `downloadUrl`.
 Adding a tool means adding one entry. Leave `url` as `""` to show "Coming soon". Use relative paths so links work under `/dhingyTools/`.
 
+## Colors
+The header has six color palettes (Sage, Ocean, Lavender, Rose, Amber, Slate) and an Auto/Light/Dark switch; each visitor's choice is remembered in their browser. To add a palette, add an entry to the `PALETTES` object in `index.html`.
+
 ## Using the page
 - Click a tool (or **Open**) to open it in a new tab; click **i** for details, cost and requirements.
 - Right-click (or long-press on touch) a tool that has a `downloadUrl` to get **Open** / **Download**. The info pop-out also has a Download button.

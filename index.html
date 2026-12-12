@@ -44,6 +44,44 @@ const TOOLS = [
     url: ""
   }
 ];
+
+/* =====================================================================
+   COLOR PALETTES — the swatches in the header. Add one by adding an entry
+   with light and dark values. Choice is remembered per browser.
+   ===================================================================== */
+const PALETTES = {
+  sage:     { label: "Sage",     light: { accent: "#3f7d6e", soft: "#dcebe6", bg: "#f4f6f3", s2: "#eef2ee" }, dark: { accent: "#7cc0ad", soft: "#24403a", bg: "#151b19", surface: "#1e2623", s2: "#26302c" } },
+  ocean:    { label: "Ocean",    light: { accent: "#2f6f9f", soft: "#dbe8f3", bg: "#f3f6f9", s2: "#eaf0f6" }, dark: { accent: "#7fb6e0", soft: "#1f3a50", bg: "#141a20", surface: "#1b232b", s2: "#232d37" } },
+  lavender: { label: "Lavender", light: { accent: "#6a5aa8", soft: "#e6e1f5", bg: "#f6f5fa", s2: "#efedf6" }, dark: { accent: "#b3a6ea", soft: "#352e55", bg: "#18161f", surface: "#201d29", s2: "#2a2735" } },
+  rose:     { label: "Rose",     light: { accent: "#a8506a", soft: "#f5e0e6", bg: "#faf5f6", s2: "#f5ecee" }, dark: { accent: "#e79bb1", soft: "#4a2632", bg: "#1d1618", surface: "#261d20", s2: "#33282b" } },
+  amber:    { label: "Amber",    light: { accent: "#a8661f", soft: "#f6e7d2", bg: "#faf7f1", s2: "#f4eee3" }, dark: { accent: "#e8b06a", soft: "#46331c", bg: "#1c1914", surface: "#25211a", s2: "#322c22" } },
+  slate:    { label: "Slate",    light: { accent: "#4a5868", soft: "#e2e7ed", bg: "#f4f5f7", s2: "#eceff3" }, dark: { accent: "#a9b7c8", soft: "#2c3440", bg: "#16181c", surface: "#1e2126", s2: "#282c33" } }
+};
+const Theme = (() => {
+  const get = k => { try { return localStorage.getItem(k); } catch { return null; } };
+  const set = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+  const mq = matchMedia("(prefers-color-scheme: dark)");
+  let palette = PALETTES[get("dt-palette")] ? get("dt-palette") : "sage";
+  let mode = ["auto", "light", "dark"].includes(get("dt-mode")) ? get("dt-mode") : "auto";
+  function apply() {
+    const root = document.documentElement;
+    if (mode === "auto") root.removeAttribute("data-theme"); else root.setAttribute("data-theme", mode);
+    const dark = mode === "dark" || (mode === "auto" && mq.matches);
+    const p = PALETTES[palette][dark ? "dark" : "light"];
+    root.style.setProperty("--accent", p.accent);
+    root.style.setProperty("--accent-soft", p.soft);
+    root.style.setProperty("--bg", p.bg);
+    root.style.setProperty("--surface-2", p.s2);
+    root.style.setProperty("--surface", dark ? p.surface : "#ffffff");
+  }
+  mq.addEventListener("change", apply);
+  apply();
+  return {
+    get palette() { return palette; }, get mode() { return mode; },
+    setPalette(p) { palette = p; set("dt-palette", p); apply(); },
+    setMode(m) { mode = m; set("dt-mode", m); apply(); }
+  };
+})();
 </script>
 <style>
 :root {
@@ -86,7 +124,24 @@ body {
   font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   min-height: 100vh;
 }
-header { max-width: 1100px; margin: 0 auto; padding: 40px 16px 8px; }
+header {
+  max-width: 1100px; margin: 0 auto; padding: 40px 16px 8px;
+  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px;
+}
+.picker { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.swatches { display: flex; gap: 6px; }
+.swatch {
+  width: 28px; height: 28px; border-radius: 50%; cursor: pointer; padding: 0;
+  border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--border);
+}
+.swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--text); }
+.swatch:focus-visible, .modes button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.modes { display: flex; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--surface); }
+.modes button {
+  font: inherit; font-size: .85rem; border: 0; background: none; color: var(--muted);
+  padding: 6px 10px; cursor: pointer;
+}
+.modes button[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); font-weight: 600; }
 h1 { margin: 0; font-size: clamp(1.8rem, 4vw, 2.4rem); letter-spacing: -.02em; }
 h1 span { color: var(--accent); }
 .sub { margin: 4px 0 0; color: var(--muted); }
@@ -173,8 +228,16 @@ dialog::backdrop { background: rgba(10,20,15,.45); }
 </head>
 <body>
 <header>
-  <h1>dhingy<span>Tools</span></h1>
-  <p class="sub">A small home for my personal tools.</p>
+  <div>
+    <h1>dhingy<span>Tools</span></h1>
+    <p class="sub">A small home for my personal tools.</p>
+  </div>
+  <div class="picker" aria-label="Color options">
+    <div class="swatches" id="swatches" role="group" aria-label="Color palette"></div>
+    <div class="modes" id="modes" role="group" aria-label="Light or dark">
+      <button data-mode="auto">Auto</button><button data-mode="light">Light</button><button data-mode="dark">Dark</button>
+    </div>
+  </div>
 </header>
 <main>
   <div class="grid" id="grid"></div>
@@ -264,6 +327,22 @@ dialog::backdrop { background: rgba(10,20,15,.45); }
   addEventListener("resize", hideMenu);
   addEventListener("blur", hideMenu);
   document.addEventListener("keydown", e => { if (e.key === "Escape" && !menu.hidden) hideMenu(); });
+
+  // ---- Color picker ----
+  const swatches = document.getElementById("swatches");
+  const modes = document.getElementById("modes");
+  const syncPicker = () => {
+    swatches.querySelectorAll(".swatch").forEach(b => b.setAttribute("aria-pressed", b.dataset.p === Theme.palette));
+    modes.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === Theme.mode));
+  };
+  for (const [key, p] of Object.entries(PALETTES)) {
+    const b = el("button", { class: "swatch", "data-p": key, title: p.label, "aria-label": p.label });
+    b.style.background = `linear-gradient(135deg, ${p.light.accent} 50%, ${p.dark.accent} 50%)`;
+    b.onclick = () => { Theme.setPalette(key); syncPicker(); };
+    swatches.appendChild(b);
+  }
+  modes.querySelectorAll("button").forEach(b => b.onclick = () => { Theme.setMode(b.dataset.mode); syncPicker(); });
+  syncPicker();
 
   // ---- Cards ----
   TOOLS.forEach(t => {
