@@ -8,7 +8,7 @@ A personal landing page linking to my own tools. The whole site is one self-cont
 
 ## Adding or editing a tool
 Open `index.html` and edit the `TOOLS` array near the top. Each entry has:
-`name`, `icon` (emoji or inline `<svg>`), `description`, `cost`, `requirements`, `url`, and optional `downloadUrl`.
+`name`, `icon` (emoji or inline `<svg>`), `description`, `cost`, `requirements`, `url`, optional `downloadUrl`, and optional `color` (hex) for the tool's gradient icon tile and hover glow.
 Adding a tool means adding one entry. Leave `url` as `""` to show "Coming soon". Use relative paths so links work under `/dhingyTools/`.
 
 ## Colors

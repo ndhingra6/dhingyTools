@@ -18,6 +18,8 @@
      url           Relative or absolute web address. Leave "" for "Coming soon".
      downloadUrl   (optional) File to download. Enables right-click / long-press
                    "Download" and a Download button in the info pop-out.
+     color         (optional) Hex color for the tool's icon tile and hover glow.
+                   Leave out to use the current palette color.
    ===================================================================== */
 const TOOLS = [
   {
@@ -26,14 +28,15 @@ const TOOLS = [
              <circle cx="32" cy="32" r="26"/>
              <ellipse cx="32" cy="32" rx="11" ry="26"/>
              <path d="M7 24h50M7 40h50"/>
-             <path d="M44 14c-4 0-7 3-7 7 0 5 7 12 7 12s7-7 7-12c0-4-3-7-7-7z" fill="var(--accent)" stroke="var(--surface)" stroke-width="2"/>
+             <path d="M44 14c-4 0-7 3-7 7 0 5 7 12 7 12s7-7 7-12c0-4-3-7-7-7z" fill="#e76f51" stroke="var(--surface)" stroke-width="2"/>
              <circle cx="44" cy="21" r="2.5" fill="var(--surface)" stroke="none"/>
            </svg>`,
     description: "An interactive map of the USA for keeping track of where your friends live. Add each friend's details and address to drop a pin, see friends grouped by area, state or region, and view time zone borders with live clocks. The download adds sign-in and opt-in live locations through the free OwnTracks app.",
     cost: "Free in the browser. The downloaded full version is free on your own computer, or about $7–8/month to host online (for example on Render).",
     requirements: "Any modern browser. In the browser version, friends are saved only in the browser you use, so use Export to back them up. The downloaded full version needs Node.js 22.13 or newer, and live locations need it hosted on a public HTTPS address with each friend opting in through OwnTracks.",
     url: "friend-atlas/public/",
-    downloadUrl: "downloads/friend-atlas.zip"
+    downloadUrl: "downloads/friend-atlas.zip",
+    color: "#2a9d8f"
   },
   {
     name: "Budget Tracker",
@@ -41,7 +44,8 @@ const TOOLS = [
     description: "TBD",
     cost: "TBD",
     requirements: "TBD",
-    url: ""
+    url: "",
+    color: "#d4a017"
   }
 ];
 
@@ -158,9 +162,15 @@ main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
   border-radius: 18px;
   box-shadow: var(--shadow);
   display: flex; flex-direction: column;
-  transition: transform .15s ease, border-color .15s ease;
+  --tool: var(--accent);
+  transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
 }
-.card:hover { transform: translateY(-2px); border-color: var(--accent); }
+.card:hover {
+  transform: translateY(-6px);
+  border-color: var(--tool);
+  box-shadow: 0 2px 4px rgba(0,0,0,.06), 0 16px 36px color-mix(in srgb, var(--tool) 28%, transparent);
+}
+.card:hover .icon { transform: scale(1.06) rotate(-3deg); }
 .card.has-dl { -webkit-touch-callout: none; }
 .tile {
   display: flex; flex-direction: column; align-items: center; gap: 14px;
@@ -172,9 +182,16 @@ main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
 .icon {
   width: 112px; height: 112px; border-radius: 28px;
   display: grid; place-items: center;
-  background: var(--accent-soft); color: var(--accent);
+  --tool: var(--accent);
+  background: linear-gradient(135deg,
+    color-mix(in srgb, var(--tool) 14%, var(--surface)) 0%,
+    color-mix(in srgb, var(--tool) 42%, var(--surface)) 100%);
+  color: color-mix(in srgb, var(--tool) 85%, var(--text));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 4px 12px color-mix(in srgb, var(--tool) 22%, transparent);
   font-size: 64px; line-height: 1;
+  transition: transform .25s cubic-bezier(.3,1.5,.5,1);
 }
+.card .icon { --tool: inherit; }
 .icon svg { width: 76px; height: 76px; }
 .name { font-weight: 650; font-size: 1.15rem; text-align: center; }
 .soon .icon { opacity: .6; }
@@ -223,7 +240,7 @@ dialog::backdrop { background: rgba(10,20,15,.45); }
 }
 .menu button:hover, .menu button:focus-visible { background: var(--accent-soft); outline: none; }
 .menu button:disabled { color: var(--muted); cursor: default; background: none; }
-@media (prefers-reduced-motion: reduce) { .card { transition: none; } .card:hover { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .card, .icon { transition: none; } .card:hover, .card:hover .icon { transform: none; } }
 </style>
 </head>
 <body>
@@ -291,7 +308,9 @@ dialog::backdrop { background: rgba(10,20,15,.45); }
 
   // ---- Info pop-out ----
   function showInfo(t) {
-    setIcon(document.getElementById("dlg-icon"), t.icon);
+    const dIcon = document.getElementById("dlg-icon");
+    setIcon(dIcon, t.icon);
+    if (t.color) dIcon.style.setProperty("--tool", t.color); else dIcon.style.removeProperty("--tool");
     document.getElementById("dlg-title").textContent = t.name;
     document.getElementById("dlg-desc").textContent = t.description || "TBD";
     document.getElementById("dlg-cost").textContent = t.cost || "TBD";
@@ -347,6 +366,7 @@ dialog::backdrop { background: rgba(10,20,15,.45); }
   // ---- Cards ----
   TOOLS.forEach(t => {
     const card = el("article", { class: "card" + (t.downloadUrl ? " has-dl" : "") });
+    if (t.color) card.style.setProperty("--tool", t.color);
     const tile = t.url
       ? el("a", { class: "tile", href: t.url, target: "_blank", rel: "noopener" })
       : el("div", { class: "tile soon", title: "Coming soon" });
