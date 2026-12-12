@@ -1,2 +1,20 @@
 # dhingyTools
-Links to various useful tools.
+A personal landing page linking to my own tools. The whole site is one self-contained `index.html` at the repo root (plain HTML/CSS/JS, no build step).
+
+## What's in the repo
+- `index.html` – the landing page: a grid of tool cards with info pop-outs.
+- `friend-atlas/` – source for the Friend Atlas app. `friend-atlas/public/` runs as a free static web app on GitHub Pages.
+- `downloads/` – downloadable packages, e.g. `downloads/friend-atlas.zip` (the full Friend Atlas version).
+
+## Adding or editing a tool
+Open `index.html` and edit the `TOOLS` array near the top. Each entry has:
+`name`, `icon` (emoji or inline `<svg>`), `description`, `cost`, `requirements`, `url`, and optional `downloadUrl`.
+Adding a tool means adding one entry. Leave `url` as `""` to show "Coming soon". Use relative paths so links work under `/dhingyTools/`.
+
+## Using the page
+- Click a tool (or **Open**) to open it in a new tab; click **i** for details, cost and requirements.
+- Right-click (or long-press on touch) a tool that has a `downloadUrl` to get **Open** / **Download**. The info pop-out also has a Download button.
+
+## Turning on GitHub Pages
+Settings > Pages > Build and deployment > Source: **Deploy from a branch** > Branch: **main**, folder **/ (root)** > Save.
+The site is then at https://ndhingra6.github.io/dhingyTools/

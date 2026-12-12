@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dhingyTools</title>
+<meta name="description" content="A small home for my personal tools.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧰</text></svg>">
+<script>
+/* =====================================================================
+   TOOLS — edit this array to add, change or remove tools.
+   Each entry is one card on the page. Fields:
+     name          Tool name shown on the card.
+     icon          An emoji, or a string of inline <svg>…</svg> markup.
+     description   What the tool does (shown in the info pop-out).
+     cost          Any associated costs ("TBD" if unknown).
+     requirements  What's needed to run it ("TBD" if unknown).
+     url           Relative or absolute web address. Leave "" for "Coming soon".
+     downloadUrl   (optional) File to download. Enables right-click / long-press
+                   "Download" and a Download button in the info pop-out.
+   ===================================================================== */
+const TOOLS = [
+  {
+    name: "Friend Atlas",
+    icon: `<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+             <circle cx="32" cy="32" r="26"/>
+             <ellipse cx="32" cy="32" rx="11" ry="26"/>
+             <path d="M7 24h50M7 40h50"/>
+             <path d="M44 14c-4 0-7 3-7 7 0 5 7 12 7 12s7-7 7-12c0-4-3-7-7-7z" fill="var(--accent)" stroke="var(--surface)" stroke-width="2"/>
+             <circle cx="44" cy="21" r="2.5" fill="var(--surface)" stroke="none"/>
+           </svg>`,
+    description: "An interactive map of the USA for keeping track of where your friends live. Add each friend's details and address to drop a pin, see friends grouped by area, state or region, and view time zone borders with live clocks. The download adds sign-in and opt-in live locations through the free OwnTracks app.",
+    cost: "Free in the browser. The downloaded full version is free on your own computer, or about $7–8/month to host online (for example on Render).",
+    requirements: "Any modern browser. In the browser version, friends are saved only in the browser you use, so use Export to back them up. The downloaded full version needs Node.js 22.13 or newer, and live locations need it hosted on a public HTTPS address with each friend opting in through OwnTracks.",
+    url: "friend-atlas/public/",
+    downloadUrl: "downloads/friend-atlas.zip"
+  },
+  {
+    name: "Budget Tracker",
+    icon: "💰",
+    description: "TBD",
+    cost: "TBD",
+    requirements: "TBD",
+    url: ""
+  }
+];
+</script>
+<style>
+:root {
+  --bg: #f4f6f3;
+  --surface: #ffffff;
+  --surface-2: #eef2ee;
+  --text: #22302b;
+  --muted: #5f6f68;
+  --border: #d9e0db;
+  --accent: #3f7d6e;
+  --accent-soft: #dcebe6;
+  --shadow: 0 1px 2px rgba(30,50,40,.06), 0 6px 18px rgba(30,50,40,.07);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #151b19;
+    --surface: #1e2623;
+    --surface-2: #26302c;
+    --text: #e4ebe7;
+    --muted: #9aaaa3;
+    --border: #33403b;
+    --accent: #7cc0ad;
+    --accent-soft: #24403a;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 6px 18px rgba(0,0,0,.25);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #151b19; --surface: #1e2623; --surface-2: #26302c; --text: #e4ebe7;
+  --muted: #9aaaa3; --border: #33403b; --accent: #7cc0ad; --accent-soft: #24403a;
+  --shadow: 0 1px 2px rgba(0,0,0,.3), 0 6px 18px rgba(0,0,0,.25);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  min-height: 100vh;
+}
+header { max-width: 1100px; margin: 0 auto; padding: 40px 16px 8px; }
+h1 { margin: 0; font-size: clamp(1.8rem, 4vw, 2.4rem); letter-spacing: -.02em; }
+h1 span { color: var(--accent); }
+.sub { margin: 4px 0 0; color: var(--muted); }
+main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  gap: 20px;
+}
+.card {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+  display: flex; flex-direction: column;
+  transition: transform .15s ease, border-color .15s ease;
+}
+.card:hover { transform: translateY(-2px); border-color: var(--accent); }
+.card.has-dl { -webkit-touch-callout: none; }
+.tile {
+  display: flex; flex-direction: column; align-items: center; gap: 14px;
+  padding: 32px 16px 18px;
+  color: inherit; text-decoration: none; border-radius: 18px 18px 0 0;
+  -webkit-user-select: none; user-select: none;
+}
+.tile:focus-visible, .btn:focus-visible, .info:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.icon {
+  width: 112px; height: 112px; border-radius: 28px;
+  display: grid; place-items: center;
+  background: var(--accent-soft); color: var(--accent);
+  font-size: 64px; line-height: 1;
+}
+.icon svg { width: 76px; height: 76px; }
+.name { font-weight: 650; font-size: 1.15rem; text-align: center; }
+.soon .icon { opacity: .6; }
+.actions { display: flex; gap: 8px; padding: 0 16px 16px; }
+.btn, .info {
+  font: inherit; font-size: .95rem; cursor: pointer;
+  border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+  border-radius: 10px; padding: 8px 12px; text-decoration: none; text-align: center;
+}
+.btn { flex: 1; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--surface); font-weight: 600; }
+.btn[aria-disabled="true"] { cursor: default; background: transparent; color: var(--muted); border-style: dashed; font-weight: 500; }
+.info { width: 42px; padding: 8px 0; font-weight: 700; font-family: Georgia, serif; font-style: italic; }
+.btn:not([aria-disabled="true"]):hover, .info:hover { filter: brightness(1.05); border-color: var(--accent); }
+.hint { color: var(--muted); font-size: .85rem; margin-top: 28px; text-align: center; }
+
+/* Info pop-out */
+dialog {
+  border: 1px solid var(--border); border-radius: 18px; padding: 0;
+  background: var(--surface); color: var(--text);
+  width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 48px);
+  box-shadow: 0 20px 60px rgba(0,0,0,.25);
+}
+dialog::backdrop { background: rgba(10,20,15,.45); }
+.dlg { padding: 24px; }
+.dlg-head { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; }
+.dlg-head .icon { width: 56px; height: 56px; border-radius: 14px; font-size: 32px; }
+.dlg-head .icon svg { width: 38px; height: 38px; }
+.dlg h2 { margin: 0; font-size: 1.3rem; flex: 1; }
+.close { font: inherit; font-size: 1.4rem; line-height: 1; border: 0; background: none; color: var(--muted); cursor: pointer; padding: 6px; border-radius: 8px; }
+.close:hover { background: var(--surface-2); color: var(--text); }
+.dlg h3 { margin: 18px 0 4px; font-size: .78rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.dlg p { margin: 0; }
+.dlg .actions { padding: 22px 0 0; }
+
+/* Right-click / long-press menu */
+.menu {
+  position: fixed; z-index: 50; min-width: 160px; padding: 6px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0,0,0,.2);
+}
+.menu[hidden] { display: none; }
+.menu button {
+  display: block; width: 100%; text-align: left; font: inherit; font-size: .95rem;
+  border: 0; background: none; color: var(--text); padding: 8px 12px; border-radius: 8px; cursor: pointer;
+}
+.menu button:hover, .menu button:focus-visible { background: var(--accent-soft); outline: none; }
+.menu button:disabled { color: var(--muted); cursor: default; background: none; }
+@media (prefers-reduced-motion: reduce) { .card { transition: none; } .card:hover { transform: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>dhingy<span>Tools</span></h1>
+  <p class="sub">A small home for my personal tools.</p>
+</header>
+<main>
+  <div class="grid" id="grid"></div>
+  <p class="hint">Tap ⓘ for details. Right-click (or long-press) a tool with a download to save it.</p>
+</main>
+
+<dialog id="dlg" aria-labelledby="dlg-title">
+  <div class="dlg">
+    <div class="dlg-head">
+      <div class="icon" id="dlg-icon"></div>
+      <h2 id="dlg-title"></h2>
+      <button class="close" id="dlg-close" aria-label="Close">✕</button>
+    </div>
+    <h3>What it does</h3><p id="dlg-desc"></p>
+    <h3>Cost</h3><p id="dlg-cost"></p>
+    <h3>Requirements</h3><p id="dlg-req"></p>
+    <div class="actions" id="dlg-actions"></div>
+  </div>
+</dialog>
+
+<div class="menu" id="menu" role="menu" hidden>
+  <button role="menuitem" id="menu-open">Open</button>
+  <button role="menuitem" id="menu-dl">Download</button>
+</div>
+
+<script>
+(() => {
+  const grid = document.getElementById("grid");
+  const dlg = document.getElementById("dlg");
+  const menu = document.getElementById("menu");
+  let menuTool = null;
+
+  const el = (tag, attrs = {}, text) => {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    if (text != null) n.textContent = text;
+    return n;
+  };
+  const setIcon = (node, icon) => {
+    if (String(icon).trim().startsWith("<svg")) node.innerHTML = icon;
+    else node.textContent = icon;
+  };
+  const openTool = t => { if (t.url) window.open(t.url, "_blank", "noopener"); };
+  const download = t => {
+    const a = el("a", { href: t.downloadUrl, download: t.downloadUrl.split("/").pop() });
+    document.body.appendChild(a); a.click(); a.remove();
+  };
+  const openButton = t => t.url
+    ? el("a", { class: "btn primary", href: t.url, target: "_blank", rel: "noopener" }, "Open")
+    : el("span", { class: "btn", "aria-disabled": "true", title: "Not available yet" }, "Coming soon");
+
+  // ---- Info pop-out ----
+  function showInfo(t) {
+    setIcon(document.getElementById("dlg-icon"), t.icon);
+    document.getElementById("dlg-title").textContent = t.name;
+    document.getElementById("dlg-desc").textContent = t.description || "TBD";
+    document.getElementById("dlg-cost").textContent = t.cost || "TBD";
+    document.getElementById("dlg-req").textContent = t.requirements || "TBD";
+    const acts = document.getElementById("dlg-actions");
+    acts.replaceChildren(openButton(t));
+    if (t.downloadUrl) {
+      const b = el("button", { class: "btn" }, "Download");
+      b.onclick = () => download(t);
+      acts.appendChild(b);
+    }
+    dlg.showModal();
+  }
+  document.getElementById("dlg-close").onclick = () => dlg.close();
+  dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); }); // click on backdrop
+
+  // ---- Context menu ----
+  function showMenu(t, x, y) {
+    menuTool = t;
+    document.getElementById("menu-open").disabled = !t.url;
+    document.getElementById("menu-open").textContent = t.url ? "Open" : "Open (coming soon)";
+    menu.hidden = false;
+    const r = menu.getBoundingClientRect(), pad = 8;
+    menu.style.left = Math.max(pad, Math.min(x, innerWidth - r.width - pad)) + "px";
+    menu.style.top = Math.max(pad, Math.min(y, innerHeight - r.height - pad)) + "px";
+    document.getElementById(t.url ? "menu-open" : "menu-dl").focus({ preventScroll: true });
+  }
+  const hideMenu = () => { menu.hidden = true; menuTool = null; };
+  document.getElementById("menu-open").onclick = () => { const t = menuTool; hideMenu(); if (t) openTool(t); };
+  document.getElementById("menu-dl").onclick = () => { const t = menuTool; hideMenu(); if (t) download(t); };
+  document.addEventListener("pointerdown", e => { if (!menu.hidden && !menu.contains(e.target)) hideMenu(); }, true);
+  addEventListener("scroll", hideMenu, true);
+  addEventListener("resize", hideMenu);
+  addEventListener("blur", hideMenu);
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !menu.hidden) hideMenu(); });
+
+  // ---- Cards ----
+  TOOLS.forEach(t => {
+    const card = el("article", { class: "card" + (t.downloadUrl ? " has-dl" : "") });
+    const tile = t.url
+      ? el("a", { class: "tile", href: t.url, target: "_blank", rel: "noopener" })
+      : el("div", { class: "tile soon", title: "Coming soon" });
+    const icon = el("div", { class: "icon" }); setIcon(icon, t.icon);
+    tile.append(icon, el("div", { class: "name" }, t.name));
+
+    const info = el("button", { class: "info", "aria-label": `About ${t.name}`, title: "Info" }, "i");
+    info.onclick = () => showInfo(t);
+    const actions = el("div", { class: "actions" });
+    actions.append(openButton(t), info);
+    card.append(tile, actions);
+
+    if (t.downloadUrl) {
+      card.addEventListener("contextmenu", e => { e.preventDefault(); showMenu(t, e.clientX, e.clientY); });
+      // Long-press for touch devices
+      let timer = null, fired = false;
+      card.addEventListener("touchstart", e => {
+        fired = false;
+        const p = e.touches[0];
+        timer = setTimeout(() => { fired = true; showMenu(t, p.clientX, p.clientY); }, 550);
+      }, { passive: true });
+      const cancel = () => clearTimeout(timer);
+      card.addEventListener("touchmove", cancel, { passive: true });
+      card.addEventListener("touchcancel", cancel);
+      card.addEventListener("touchend", e => { cancel(); if (fired) e.preventDefault(); });
+      card.addEventListener("click", e => { if (fired) { e.preventDefault(); e.stopPropagation(); fired = false; } }, true);
+    }
+    grid.appendChild(card);
+  });
+})();
+</script>
+</body>
+</html>
