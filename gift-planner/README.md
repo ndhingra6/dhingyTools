@@ -1,0 +1,56 @@
+# Gift Planner
+
+Plan gifts for everyone on your list, all year round. It's a static web app with no build step and no server. Your list is saved in your browser.
+
+- **People:** name, relationship, birthday, interests, usual budget, notes (sizes, colours, things to avoid).
+- **Occasions:** Christmas, Hanukkah, Diwali, Eid, Lunar New Year, Valentine's Day, Mother's and Father's Day, birthdays, anniversaries, weddings and more. Each person can have their own budget for each occasion. Use "Repeat next year" to copy an occasion to next year.
+- **Ideas through the year:** jot an idea down when you hear it, then add it to an occasion later.
+- **Status:** each gift moves through Idea → Bought → Wrapped → Given. Use the board (drag and drop) or the button on each gift. Each occasion shows who still needs a gift, what's wrapped and how much you've spent against the budget.
+- **Find gifts:** turns each person's interests into gift ideas with typical prices and a budget-fit label. Every idea opens an Amazon or Google Shopping search with your budget as the price limit. Optional **live search** (below) brings back real products with prices and links.
+- **Looks:** a festive theme with soft string lights, light snow and a little greenery, in four colour schemes, with light and dark modes. You can turn the lights and snow off in Settings.
+
+## Running it
+
+Open `public/index.html` from any static web server, for example:
+
+```sh
+npm run serve        # http://localhost:8080
+```
+
+On GitHub Pages it's served from `gift-planner/public/`.
+
+## Live search (optional)
+
+Gift Planner can't call Amazon or Google from your browser: they don't allow it, and Google's search API is closed to new users. So the built-in suggestions come from a small library of gift ideas, matched to the interests you add. They work offline, and each one opens a store search with your budget filled in.
+
+For real products, add your own Anthropic API key in **Settings** (get one at console.anthropic.com → API keys). **Find gifts → Search the web** then asks Claude to search the web, looking at Amazon first, and return 6–8 products that are on sale now, within budget and suited to the person's interests. You can save any of them as an idea with one click.
+
+- **Cost:** each search is billed to your Anthropic account, usually about 10–30¢. The app shows an estimate after each search.
+- **Privacy:** only the person's interests, relationship and budget, your store region, and any note you type are sent to Anthropic. Their name and private notes are not.
+- **The key:** it's stored only in this browser (localStorage) and is never included in backups. Anyone using the same browser profile could use it, so only save it on your own device.
+- **Safety fallback:** if the model's safety check declines a request, the API retries on a fallback model in the same call.
+- **How it works:** the official `@anthropic-ai/sdk` is bundled into `public/vendor/anthropic-sdk.js`. It is only loaded when you run a live search, and calls the Messages API with the web search tool and a strict `suggest_gifts` tool that returns structured product data. Links are checked before they're shown (http/https only).
+
+## Your data
+
+Everything is saved in your browser's localStorage under `gift-planner:v1`. Use **Download backup** (in the footer or in Settings) to save a JSON file, and **Restore from file** to load it on another device or browser. The app reminds you to back up once your list grows.
+
+## Development
+
+```sh
+npm install
+npm test             # unit tests (dates, idea matching, data store)
+npm run vendor       # rebuild public/vendor/ (Anthropic SDK bundle + Fraunces font)
+```
+
+Layout:
+
+- `public/js/store.js`: data model, budgets and status summaries, saved to localStorage
+- `public/js/dates.js`: occasion types and date maths (next birthday, Mother's Day, …)
+- `public/js/ideas.js`: the interest → gift idea library and matching
+- `public/js/shop.js`: regions, currency, Amazon and Google Shopping search links
+- `public/js/live.js`: optional live search with Claude
+- `public/js/views.js`, `forms.js`, `ui.js`: pages, dialogs, small DOM helpers
+- `public/js/decor.js`: string lights and snow
+
+Third-party files in `public/vendor/`: the Anthropic TypeScript SDK (Apache License 2.0, see `anthropic-sdk.LICENSE`) and the Fraunces font (SIL Open Font License, see `fonts/fraunces.LICENSE`).

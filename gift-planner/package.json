@@ -1,0 +1,20 @@
+{
+  "name": "gift-planner",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Plan gifts for the people in your life: occasions, budgets per person, ideas saved through the year, bought/wrapped status, and gift suggestions from each person's interests.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test",
+    "vendor": "node scripts/vendor.mjs",
+    "serve": "node scripts/serve.mjs"
+  },
+  "devDependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
+    "@fontsource-variable/fraunces": "^5.3.2",
+    "esbuild": "^0.28.2"
+  }
+}
