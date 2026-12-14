@@ -1,0 +1,14 @@
+{
+  "name": "subscription-tracker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Track every recurring charge: renewal dates, monthly and yearly totals, upcoming payments and cancel-before-the-trial-ends alerts.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test",
+    "serve": "node scripts/serve.mjs"
+  }
+}
