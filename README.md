@@ -7,7 +7,8 @@ A personal landing page linking to my own tools. The whole site is one self-cont
 - `gift-planner/` – the Gift Planner app (people, occasions, budgets, gift ideas and bought/wrapped status). `gift-planner/public/` is the static site. See `gift-planner/README.md`.
 - `subscription-tracker/` – the Subscription Tracker app (recurring charges, renewal dates, monthly and yearly totals, cancel-before-the-trial-ends alerts, bank statement import, price rises, shared plans and card expiry). `subscription-tracker/public/` is the static site. See `subscription-tracker/README.md`.
 - `budget-sleuth/` – the Budget Sleuth app (monthly budgets by category, what's left to spend a day, savings goals, subscriptions from Subscription Tracker, a yearly view, rollover, recurring rent/pay/bills and bank statement import). `budget-sleuth/public/` is the static site. It uses Subscription Tracker's billing code, so keep both folders. See `budget-sleuth/README.md`.
-- `3dp-cost-calculator/` – the 3DP Cost Calculator (cost per 3D print from filament grams, electricity and machine wear, plus a failed-print buffer, your time, extra parts and a selling price; saved printers, filaments and prints). `3dp-cost-calculator/public/` is the static site. See `3dp-cost-calculator/README.md`.
+- `3dp-cost-calculator/` – the 3DP Cost Calculator (cost per 3D print from filament grams, electricity and machine wear, plus a failed-print buffer, your time, extra parts and a selling price; reads G-code and Bambu Studio .3mf files; customer quotes; saved printers, filaments and prints). `3dp-cost-calculator/public/` is the static site. See `3dp-cost-calculator/README.md`.
+- `marketplace-pricer/` – the Marketplace Pricer (items for sale with photos, a suggested price from what it cost new, pending and sold with fees, what you've made by month and by site, price-drop nudges and a shareable "for sale" page as a link or a downloadable page). `marketplace-pricer/public/` is the static site. See `marketplace-pricer/README.md`.
 - `vehicle-log/` – the Vehicle Log (oil changes, tire rotations, mileage and fuel for every car in the family; reminders by miles or months, whichever comes first; fuel economy, cost per mile and a calendar (.ics) export). `vehicle-log/public/` is the static site. See `vehicle-log/README.md`.
 - `downloads/` – downloadable packages, e.g. `downloads/friend-atlas.zip` (the full Friend Atlas version).
 
@@ -22,6 +23,11 @@ The header has six color palettes (Sage, Ocean, Lavender, Rose, Amber, Slate) an
 ## Using the page
 - Click a tool (or **Open**) to open it in a new tab; click **i** for details, cost and requirements.
 - Right-click (or long-press on touch) a tool that has a `downloadUrl` to get **Open** / **Download**. The info pop-out also has a Download button.
+
+## Resizing tiles and background photos
+- **Resize tiles** (top right) shows a handle on each tile's corner: drag it to make a tile up to 3 wide and 3 tall (or focus it and use the arrow keys; double-click resets it). Bigger tiles show the tool's description. A **Tile size** slider changes the size of all tiles. Sizes are saved in the visitor's browser.
+- **Background** opens the photo slideshow settings: add photos, choose how often they change, the transition (fade, fade with slow zoom, slide or none) and its speed, the order (as added or shuffled), fit (fill or whole photo), a tint and its strength, blur, and how see-through the tiles are. There are previous/pause/next buttons in the bottom-right corner.
+- Uploaded photos are saved only in that browser (IndexedDB), shrunk to at most 2560 px. To show photos to **every** visitor, put them in a `backgrounds/` folder and list them in `SITE_PHOTOS` near the top of `index.html`.
 
 ## Turning on GitHub Pages
 Settings > Pages > Build and deployment > Source: **Deploy from a branch** > Branch: **main**, folder **/ (root)** > Save.
