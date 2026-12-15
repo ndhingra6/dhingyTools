@@ -50,14 +50,16 @@ export function methodSelect(value, onChange, { name = 'method', t = today() } =
 
 // ---------- Add / edit a subscription ----------
 
-export function subDialog(existing = null) {
+/** Adds or edits a subscription. `start`: details to fill in a new one with (from another tool). */
+export function subDialog(existing = null, start = null) {
   const t = today();
   const s = existing || {
     name: '', amount: null, every: 1, unit: 'month', anchor: t, status: 'active', trialEnd: '', category: 'other',
     methodId: '', share: null, priceChanges: [], url: '', notes: '', color: '',
+    ...(start ? { name: start.name, amount: start.amount, every: start.every, unit: start.unit, category: start.category, notes: start.notes } : {}),
   };
   // The date shown is the next payment, rolled forward from the stored anchor.
-  const shownNext = existing ? nthCharge(s.anchor, s.every, s.unit, firstIndexFrom(s.anchor, s.every, s.unit, t)) : t;
+  const shownNext = existing ? nthCharge(s.anchor, s.every, s.unit, firstIndexFrom(s.anchor, s.every, s.unit, t)) : start?.next || t;
   let status = s.status;
   let color = s.color;
   let colorPicked = !!existing;
@@ -306,6 +308,7 @@ export function subDialog(existing = null) {
 
     const form = h('form', { class: 'dlg-body', onsubmit: submit, novalidate: false },
       dialogHead(existing ? 'Edit subscription' : 'Add a subscription', close, tile),
+      start?.from ? h('p', { class: 'muted small', style: 'margin-bottom:10px' }, `Filled in from ${start.from}. Add the price, check the next payment date, then add it.`) : null,
       field('Name', name),
       h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Status'), statusSeg),
       h('div', { class: 'grid2' },
