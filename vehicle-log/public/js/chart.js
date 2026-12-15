@@ -23,34 +23,51 @@ function ticks(lo, hi) {
   return out;
 }
 
-/** points: [{ date, value, dist, volume }], oldest first. */
+/** Fuel economy for each full tank. points: [{ date, value, dist, volume }], oldest first. */
 export function economyChart(points, { avg, unit, lowerIsBetter, fmtDate, dUnit = '', vUnit = '' }) {
-  const W = 640, H = 220, L = 44, R = 16, T = 14, B = 30;
+  return lineChart(points, {
+    avg, fmtVal: fmt, xLabel: p => fmtDate(p.date),
+    label: `Fuel economy for the last ${points.length} full tanks, from ${fmt(points[0].value)} to ${fmt(points.at(-1).value)} ${unit}${avg ? `, averaging ${fmt(avg)}` : ''}.`,
+    tip: p => {
+      const diff = avg ? p.value - avg : 0;
+      const better = lowerIsBetter ? diff < 0 : diff > 0;
+      return [h('strong', null, `${fmt(p.value)} ${unit}`), h('span', null, fmtDate(p.date)),
+        avg && Math.abs(diff) >= 0.05 ? h('span', { class: 'muted' }, `${fmt(Math.abs(diff))} ${better ? 'better' : 'worse'} than average`) : null,
+        h('span', { class: 'muted' }, `${fmt(p.dist)} ${dUnit} on ${fmt(p.volume)} ${vUnit}`)];
+    },
+  });
+}
+
+/**
+ * A one-series line chart. points: [{ value, ... }], oldest first.
+ * opts: { avg, fmtVal (axis numbers), xLabel(p), tip(p) → nodes, label (for screen readers) }.
+ */
+export function lineChart(points, { avg, fmtVal = fmt, xLabel, tip: tipOf, label, width = 640, height = 220, avgLabel = 'average' }) {
+  const W = width, H = height, L = 44, R = 16, T = 14, B = 30;
   const vals = points.map(p => p.value);
   const tk = ticks(Math.min(...vals, avg ?? Infinity), Math.max(...vals, avg ?? -Infinity));
   const lo = tk[0], hi = tk.at(-1);
   const x = i => L + (points.length === 1 ? (W - L - R) / 2 : (i * (W - L - R)) / (points.length - 1));
   const y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo || 1));
 
-  const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img',
-    'aria-label': `Fuel economy for the last ${points.length} full tanks, from ${fmt(vals[0])} to ${fmt(vals.at(-1))} ${unit}${avg ? `, averaging ${fmt(avg)}` : ''}.` });
+  const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': label });
   for (const t of tk) {
     root.append(svg('line', { x1: L, x2: W - R, y1: y(t), y2: y(t), class: 'grid' }));
     const label = svg('text', { x: L - 8, y: y(t) + 4, class: 'axis', 'text-anchor': 'end' });
-    label.textContent = fmt(t);
+    label.textContent = fmtVal(t);
     root.append(label);
   }
   // First and last dates on the x axis.
   [[0, 'start'], [points.length - 1, 'end']].forEach(([i, anchor]) => {
     if (points.length < 2 && anchor === 'end') return;
     const t = svg('text', { x: x(i), y: H - 8, class: 'axis', 'text-anchor': anchor });
-    t.textContent = fmtDate(points[i].date);
+    t.textContent = xLabel(points[i]);
     root.append(t);
   });
   if (avg) {
     root.append(svg('line', { x1: L, x2: W - R, y1: y(avg), y2: y(avg), class: 'avg' }));
     const t = svg('text', { x: L + 6, y: y(avg) - 6, class: 'axis avg-label', 'text-anchor': 'start' });
-    t.textContent = `average ${fmt(avg)}`;
+    t.textContent = `${avgLabel} ${fmtVal(avg)}`;
     root.append(t);
   }
   root.append(svg('path', { d: points.map((p, i) => `${i ? 'L' : 'M'}${x(i)},${y(p.value)}`).join(''), class: 'line' }));
@@ -71,11 +88,7 @@ export function economyChart(points, { avg, unit, lowerIsBetter, fmtDate, dUnit 
     fLine.setAttribute('x1', x(i)); fLine.setAttribute('x2', x(i));
     fDot.setAttribute('cx', x(i)); fDot.setAttribute('cy', y(p.value));
     focus.setAttribute('visibility', 'visible');
-    const diff = avg ? p.value - avg : 0;
-    const better = lowerIsBetter ? diff < 0 : diff > 0;
-    tip.replaceChildren(h('strong', null, `${fmt(p.value)} ${unit}`), h('span', null, fmtDate(p.date)),
-      avg && Math.abs(diff) >= 0.05 ? h('span', { class: 'muted' }, `${fmt(Math.abs(diff))} ${better ? 'better' : 'worse'} than average`) : null,
-      h('span', { class: 'muted' }, `${fmt(p.dist)} ${dUnit} on ${fmt(p.volume)} ${vUnit}`));
+    tip.replaceChildren(...tipOf(p).filter(Boolean));
     tip.hidden = false;
     const px = (x(i) / W) * 100;
     tip.style.left = `${px}%`;
@@ -84,7 +97,7 @@ export function economyChart(points, { avg, unit, lowerIsBetter, fmtDate, dUnit 
   };
   const hide = () => { focus.setAttribute('visibility', 'hidden'); tip.hidden = true; };
   points.forEach((p, i) => {
-    const hit = svg('rect', { x: x(i) - colW / 2, y: T, width: colW, height: H - T - B, class: 'hit', tabindex: 0, 'aria-label': `${fmtDate(p.date)}: ${fmt(p.value)} ${unit}` });
+    const hit = svg('rect', { x: x(i) - colW / 2, y: T, width: colW, height: H - T - B, class: 'hit', tabindex: 0, 'aria-label': tipOf(p).filter(Boolean).map(n => n.textContent).join(', ') });
     hit.addEventListener('pointerenter', () => show(i));
     hit.addEventListener('focus', () => show(i));
     hit.addEventListener('blur', hide);

@@ -1,6 +1,7 @@
 // Vehicle Log: routing, the page shell and redraws.
 import { store, today } from './ctx.js';
 import * as V from './views.js';
+import * as X from './extras.js';
 import { settingsDialog, vehicleDialog } from './forms.js';
 import { h, toast, downloadFile } from './ui.js';
 
@@ -8,8 +9,13 @@ const view = document.getElementById('view');
 
 function route() {
   const [name, id] = location.hash.replace(/^#\/?/, '').split(/[/?]/);
+  const parts = location.hash.replace(/^#\/?/, '').split('/');
+  if (name === 'car' && id && parts[2] === 'glovebox') return { name: 'glovebox', id: decodeURIComponent(id), tab: 'overview' };
   if (name === 'car' && id) return { name: 'car', id: decodeURIComponent(id), tab: 'overview' };
+  if (name === 'glovebox') return { name: 'glovebox', id: '', tab: 'overview' };
+  if (name === 'share' && id) return { name: 'share', id, tab: 'overview' };
   if (name === 'history') return { name: 'history', tab: 'history' };
+  if (name === 'report') return { name: 'report', tab: 'report' };
   return { name: 'overview', tab: 'overview' };
 }
 
@@ -17,13 +23,16 @@ function build(r) {
   switch (r.name) {
     case 'car': return V.car(r.id);
     case 'history': return V.history();
+    case 'report': return X.report();
+    case 'glovebox': return X.glovebox(r.id);
+    case 'share': return X.shareImport(r.id);
     default: return V.overview();
   }
 }
 
 function titleOf(r) {
   if (r.name === 'car') return store.vehicle(r.id)?.name || 'Vehicle';
-  return r.name === 'history' ? 'History' : 'Overview';
+  return { history: 'History', report: 'Yearly cost report', glovebox: 'Glovebox page', share: 'Shared vehicles' }[r.name] || 'Overview';
 }
 
 let lastHash = null;
@@ -56,6 +65,7 @@ store.subscribe(() => render());
 
 document.getElementById('settings-btn').addEventListener('click', () => settingsDialog());
 document.getElementById('add-btn').addEventListener('click', () => vehicleDialog());
+document.getElementById('share-btn').addEventListener('click', () => X.shareDialog());
 document.getElementById('backup-btn').addEventListener('click', () => {
   downloadFile(`vehicle-log-${today()}.json`, store.exportJSON());
   toast('Backup downloaded');

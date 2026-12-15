@@ -4,6 +4,7 @@
 // so it is unit-tested with an in-memory storage.
 import { CURRENCIES } from './money.js';
 import { isISO, todayISO, KM_PER_MI, L_PER_GAL } from './calc.js';
+import { mergeStates } from './sync.js';
 
 export const STORAGE_KEY = 'vehicle-log:v1';
 export const FUELS = { gas: 'Gasoline', diesel: 'Diesel', hybrid: 'Hybrid', plugin: 'Plug-in hybrid', electric: 'Electric' };
@@ -90,10 +91,56 @@ export function normalizeVehicle(v) {
     startOdometer: quantity(v?.startOdometer, ODO),
     startDate: date(v?.startDate, ''),
     reminders: (Array.isArray(v?.reminders) ? v.reminders : []).slice(0, 50).map(normalizeReminder).filter(r => !seen.has(r.id) && seen.add(r.id)),
+    vin: str(v?.vin, 60).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 17),
+    glovebox: normalizeGlovebox(v?.glovebox),
+    warranties: (Array.isArray(v?.warranties) ? v.warranties : []).slice(0, 20).map(normalizeWarranty),
+    recalls: normalizeRecalls(v?.recalls),
     archived: !!v?.archived,
     note: str(v?.note, 500),
     createdAt: str(v?.createdAt, 40) || new Date().toISOString(),
+    updatedAt: str(v?.updatedAt, 40) || str(v?.createdAt, 40) || new Date().toISOString(),
   };
+}
+
+/** What goes on the printable glovebox page. */
+export const GLOVEBOX_FIELDS = {
+  insurer: 'Insurance company', policy: 'Policy number', insurerPhone: 'Insurance phone (claims)',
+  roadside: 'Roadside assistance', roadsidePhone: 'Roadside phone', memberNo: 'Roadside member number',
+  tireFront: 'Tire pressure, front', tireRear: 'Tire pressure, rear', tireSize: 'Tire size',
+  oilType: 'Oil type', oilCapacity: 'Oil capacity', fuelGrade: 'Fuel', emergency: 'In an emergency, call', extra: 'Other notes',
+};
+export function normalizeGlovebox(g) {
+  const out = {};
+  for (const k of Object.keys(GLOVEBOX_FIELDS)) out[k] = str(g?.[k], k === 'extra' ? 400 : 80);
+  return out;
+}
+
+/** A warranty: until a date and/or a distance, whichever comes first. */
+export function normalizeWarranty(w) {
+  return {
+    id: str(w?.id, 80) || uid(),
+    name: str(w?.name, 60) || 'Warranty',
+    untilDate: date(w?.untilDate, ''),
+    untilDist: quantity(w?.untilDist, ODO),
+    note: str(w?.note, 200),
+  };
+}
+
+/** Recalls found for the vehicle's year, make and model, and which ones are fixed. */
+export function normalizeRecalls(r) {
+  const items = (Array.isArray(r?.items) ? r.items : []).slice(0, 100).map(i => ({
+    id: str(i?.id, 40),
+    date: date(i?.date, ''),
+    component: str(i?.component, 200),
+    summary: str(i?.summary, 2000),
+    consequence: str(i?.consequence, 2000),
+    remedy: str(i?.remedy, 2000),
+    parkIt: !!i?.parkIt,
+  })).filter(i => i.id);
+  const ids = new Set(items.map(i => i.id));
+  const fixed = {};
+  for (const [k, v] of Object.entries(r?.fixed && typeof r.fixed === 'object' ? r.fixed : {})) if (ids.has(k)) fixed[k] = date(v, todayISO());
+  return { checkedAt: str(r?.checkedAt, 40), key: str(r?.key, 120), items, fixed };
 }
 
 /** A log entry: a fill-up, a service or just an odometer reading. */
@@ -107,6 +154,7 @@ export function normalizeEntry(e) {
     odometer: quantity(e?.odometer, ODO),
     note: str(e?.note, 500),
     createdAt: str(e?.createdAt, 40) || new Date().toISOString(),
+    updatedAt: str(e?.updatedAt, 40) || str(e?.createdAt, 40) || new Date().toISOString(),
   };
   if (kind === 'fuel') {
     Object.assign(out, {
@@ -128,7 +176,7 @@ export function normalizeEntry(e) {
 }
 
 export function emptyState() {
-  return { version: 1, vehicles: [], entries: [], settings: defaultSettings(), lastVehicleId: '' };
+  return { version: 1, vehicles: [], entries: [], deleted: {}, settings: defaultSettings(), lastVehicleId: '' };
 }
 
 export function normalizeState(raw) {
@@ -144,9 +192,17 @@ export function normalizeState(raw) {
     version: 1,
     vehicles,
     entries,
+    deleted: normalizeDeleted(raw.deleted),
     settings: normalizeSettings(raw.settings),
     lastVehicleId: ids.has(raw.lastVehicleId) ? raw.lastVehicleId : '',
   };
+}
+
+/** Ids of deleted vehicles and entries, with when, so a family merge doesn't bring them back. */
+export function normalizeDeleted(d) {
+  const out = {};
+  if (d && typeof d === 'object') for (const [k, v] of Object.entries(d).slice(-5000)) if (typeof v === 'string' && k.length <= 80) out[k] = v.slice(0, 40);
+  return out;
 }
 
 /** Starter reminders for a new vehicle, in the chosen distance unit. */
@@ -224,7 +280,7 @@ export function createStore(storage = globalThis.localStorage) {
     saveVehicle(data) {
       return commit(s => {
         const prev = s.vehicles.find(v => v.id === data.id);
-        const v = normalizeVehicle({ ...(prev || {}), ...data });
+        const v = normalizeVehicle({ ...(prev || {}), ...data, updatedAt: new Date().toISOString() });
         upsert(s.vehicles, v);
         if (!prev) s.lastVehicleId = v.id;
         return v;
@@ -238,6 +294,9 @@ export function createStore(storage = globalThis.localStorage) {
         const vehicle = s.vehicles.splice(index, 1)[0];
         const entries = s.entries.filter(e => e.vehicleId === id);
         s.entries = s.entries.filter(e => e.vehicleId !== id);
+        const now = new Date().toISOString();
+        s.deleted[id] = now;
+        for (const e of entries) s.deleted[e.id] = now;
         if (s.lastVehicleId === id) s.lastVehicleId = '';
         return { vehicle, entries, index };
       });
@@ -247,6 +306,8 @@ export function createStore(storage = globalThis.localStorage) {
         if (s.vehicles.some(v => v.id === undo.vehicle.id)) return;
         s.vehicles.splice(Math.min(undo.index, s.vehicles.length), 0, undo.vehicle);
         s.entries.push(...undo.entries);
+        delete s.deleted[undo.vehicle.id];
+        for (const e of undo.entries) delete s.deleted[e.id];
       });
     },
     moveVehicle(id, by) {
@@ -262,6 +323,7 @@ export function createStore(storage = globalThis.localStorage) {
       return commit(s => {
         const v = s.vehicles.find(x => x.id === vehicleId);
         if (!v) return null;
+        v.updatedAt = new Date().toISOString();
         return upsert(v.reminders, normalizeReminder({ ...(v.reminders.find(r => r.id === data.id) || {}), ...data }));
       });
     },
@@ -269,13 +331,15 @@ export function createStore(storage = globalThis.localStorage) {
       return commit(s => {
         const v = s.vehicles.find(x => x.id === vehicleId);
         const index = v ? v.reminders.findIndex(r => r.id === id) : -1;
-        return index < 0 ? null : { vehicleId, item: v.reminders.splice(index, 1)[0], index };
+        if (index < 0) return null;
+        v.updatedAt = new Date().toISOString();
+        return { vehicleId, item: v.reminders.splice(index, 1)[0], index };
       });
     },
     restoreReminder(undo) {
       commit(s => {
         const v = s.vehicles.find(x => x.id === undo.vehicleId);
-        if (v && !v.reminders.some(r => r.id === undo.item.id)) v.reminders.splice(Math.min(undo.index, v.reminders.length), 0, undo.item);
+        if (v && !v.reminders.some(r => r.id === undo.item.id)) { v.reminders.splice(Math.min(undo.index, v.reminders.length), 0, undo.item); v.updatedAt = new Date().toISOString(); }
       });
     },
 
@@ -283,7 +347,7 @@ export function createStore(storage = globalThis.localStorage) {
     saveEntry(data) {
       return commit(s => {
         const prev = s.entries.find(e => e.id === data.id);
-        const e = normalizeEntry({ ...(prev || {}), ...data });
+        const e = normalizeEntry({ ...(prev || {}), ...data, updatedAt: new Date().toISOString() });
         if (!s.vehicles.some(v => v.id === e.vehicleId)) return null;
         upsert(s.entries, e);
         s.lastVehicleId = e.vehicleId;
@@ -293,13 +357,63 @@ export function createStore(storage = globalThis.localStorage) {
     removeEntry(id) {
       return commit(s => {
         const index = s.entries.findIndex(e => e.id === id);
-        return index < 0 ? null : { item: s.entries.splice(index, 1)[0], index };
+        if (index < 0) return null;
+        s.deleted[id] = new Date().toISOString();
+        return { item: s.entries.splice(index, 1)[0], index };
       });
     },
     restoreEntry(undo) {
       commit(s => {
         if (!s.entries.some(e => e.id === undo.item.id) && s.vehicles.some(v => v.id === undo.item.vehicleId)) s.entries.splice(Math.min(undo.index, s.entries.length), 0, undo.item);
+        delete s.deleted[undo.item.id];
       });
+    },
+
+    // Warranties and recalls
+    saveWarranty(vehicleId, data) {
+      return commit(s => {
+        const v = s.vehicles.find(x => x.id === vehicleId);
+        if (!v) return null;
+        v.updatedAt = new Date().toISOString();
+        return upsert(v.warranties, normalizeWarranty({ ...(v.warranties.find(w => w.id === data.id) || {}), ...data }));
+      });
+    },
+    removeWarranty(vehicleId, id) {
+      commit(s => {
+        const v = s.vehicles.find(x => x.id === vehicleId);
+        if (!v) return;
+        v.warranties = v.warranties.filter(w => w.id !== id);
+        v.updatedAt = new Date().toISOString();
+      });
+    },
+    /** Stores the recalls found for a vehicle, keeping which ones were marked fixed. */
+    setRecalls(vehicleId, items, key) {
+      return commit(s => {
+        const v = s.vehicles.find(x => x.id === vehicleId);
+        if (!v) return null;
+        v.recalls = normalizeRecalls({ items, key, checkedAt: new Date().toISOString(), fixed: v.recalls.fixed });
+        v.updatedAt = new Date().toISOString();
+        return v.recalls;
+      });
+    },
+    setRecallFixed(vehicleId, recallId, fixed) {
+      commit(s => {
+        const v = s.vehicles.find(x => x.id === vehicleId);
+        if (!v) return;
+        if (fixed) v.recalls.fixed[recallId] = todayISO(); else delete v.recalls.fixed[recallId];
+        v.updatedAt = new Date().toISOString();
+      });
+    },
+
+    /** Merges a family member's vehicles and log into this one (see sync.js). Returns what changed. */
+    merge(incoming) {
+      let result;
+      commit(s => {
+        const { state: next, changes } = mergeStates(s, normalizeState(incoming));
+        Object.assign(s, next);
+        result = changes;
+      });
+      return result;
     },
 
     setSettings(patch) {

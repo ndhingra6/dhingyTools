@@ -55,7 +55,7 @@ export function vehicleDialog(existing = null) {
       e.preventDefault();
       const fuel = read(form, 'fuel');
       const data = { id: existing?.id, colour, fuel };
-      for (const k of ['name', 'year', 'make', 'model', 'driver', 'plate', 'note']) data[k] = read(form, k);
+      for (const k of ['name', 'year', 'make', 'model', 'driver', 'plate', 'vin', 'note']) data[k] = read(form, k);
       if (!existing) {
         data.startOdometer = read(form, 'startOdometer');
         data.startDate = today();
@@ -78,6 +78,7 @@ export function vehicleDialog(existing = null) {
       field('Runs on', h('select', { name: 'fuel', onchange: e => form.classList.toggle('is-ev', e.target.value === 'electric') },
         Object.entries(FUELS).map(([k, label]) => h('option', { value: k, selected: k === v.fuel }, label)))),
       field('Plate', h('input', { type: 'text', name: 'plate', maxlength: 20, value: v.plate || '', placeholder: 'Optional', autocomplete: 'off' }))),
+    field('VIN', h('input', { type: 'text', name: 'vin', maxlength: 17, value: v.vin || '', placeholder: 'Optional. 17 characters, for an exact recall check', autocomplete: 'off', style: { textTransform: 'uppercase' } })),
     existing ? null : field('Odometer now', numberBox('startOdometer', '', { unit: d, placeholder: 'e.g. 45,210' }), 'The reading on the dash today. You can skip it and log it later.'),
     h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Colour'), colourPicker(colour, c => { colour = c; })),
     existing ? null : starterList,
@@ -309,7 +310,7 @@ export function settingsDialog() {
           } }))),
       h('section', { class: 'set' },
         h('h3', null, icon('download'), 'Your data'),
-        h('p', { class: 'muted small' }, 'Everything is saved in this browser only. Download a backup now and then, and use it to move to another device or share with family.'),
+        h('p', { class: 'muted small' }, 'Everything is saved in this browser only. Download a backup now and then, and use it to move to another device. To keep family phones in step, use Share with family (the people button at the top).'),
         h('div', { class: 'row-actions' },
           button('Download backup', { kind: 'small', ico: 'download', onclick: () => { downloadFile(`vehicle-log-${t}.json`, store.exportJSON()); toast('Backup downloaded'); } }),
           button('Restore from file', { kind: 'small', ico: 'upload', onclick: () => fileIn.click() }),

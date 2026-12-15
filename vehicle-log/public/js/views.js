@@ -5,6 +5,7 @@ import { FUELS, KINDS } from './store.js';
 import { distLabel, volLabel, economyLabel, economy, fuelStretches, averageEconomy, spending, costPerDist, byUrgency, daysBetween } from './calc.js';
 import { vehicleDialog, reminderDialog, entryDialog } from './forms.js';
 import { economyChart } from './chart.js';
+import { alertRows, recallsCard, gloveboxDialog, openRecalls } from './extras.js';
 
 const S = () => store.state.settings;
 const fmtNum = (n, d = 0) => Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: d });
@@ -98,15 +99,16 @@ export function overview() {
   const infos = new Map(st.vehicles.map(v => [v.id, vehicleInfo(v)]));
   const all = live.flatMap(v => infos.get(v.id).reminders).sort(byUrgency);
   const due = all.filter(r => r.status.state === 'overdue' || r.status.state === 'soon');
+  const alerts = alertRows(live);
   const unknown = all.filter(r => r.status.state === 'unknown');
   const nextUp = all.find(r => r.status.state === 'ok');
   const spent = spending(st.entries.filter(e => live.some(v => v.id === e.vehicleId)), yearStart());
 
   const dueCard = h('section', { class: 'card' },
     h('div', { class: 'card-head' }, h('h2', null, icon('bell'), 'Coming up'),
-      due.length ? h('span', { class: 'count' }, due.length) : null),
-    due.length
-      ? h('ul', { class: 'rem-rows' }, due.map(r => reminderRow(r, { showVehicle: true })))
+      due.length + alerts.length ? h('span', { class: 'count' }, due.length + alerts.length) : null),
+    due.length + alerts.length
+      ? h('ul', { class: 'rem-rows' }, alerts, due.map(r => reminderRow(r, { showVehicle: true })))
       : h('p', { class: 'all-good' }, icon('check'), h('span', null, `Nothing due in the next ${plural(S().soonDays, 'day')} or ${fmtNum(S().soonDist)} ${distLabel(S())}.`,
         nextUp ? h('span', { class: 'muted' }, ` Next: ${nextUp.reminder.name} for ${nextUp.vehicle.name}, ${statusText(nextUp.status, nextUp.reminder).replace(/^Due /, '')}.`) : null)),
     unknown.length ? h('p', { class: 'muted small unknown-note' }, icon('flag'),
@@ -137,7 +139,7 @@ function vehicleCard(v, info) {
     h('div', { class: 'car-card-head' },
       h('span', { class: 'car-badge' }, icon('car')),
       h('div', { class: 'grow' }, h('h3', null, v.name), h('span', { class: 'muted small' }, [subtitle(v), v.driver].filter(Boolean).join(' · ') || FUELS[v.fuel])),
-      next && next.status.state !== 'ok' ? stateTag(next.status.state) : null),
+      openRecalls(v).length ? h('span', { class: 'tag warn' }, icon('alert'), 'Recall') : next && next.status.state !== 'ok' ? stateTag(next.status.state) : null),
     h('dl', { class: 'car-facts' },
       h('div', null, h('dt', null, 'Odometer'), h('dd', { class: 'num' }, info.odometer ? `${fmtNum(info.odometer)} ${distLabel(s)}` : '—')),
       h('div', null, h('dt', null, 'Economy'), h('dd', { class: 'num' }, avg ? `${fmtNum(avg, 1)} ${economyLabel(s, v)}` : '—')),
@@ -193,7 +195,7 @@ export function car(id) {
     stats,
     h('div', { class: 'cols' },
       h('div', { class: 'stack' }, remCard, chartCard),
-      h('div', { class: 'stack' }, historyCard(info.entries, { vehicle: v }), aboutCard(v))));
+      h('div', { class: 'stack' }, historyCard(info.entries, { vehicle: v }), recallsCard(v), aboutCard(v))));
 }
 
 function stat(label, value, sub) {
@@ -203,9 +205,12 @@ function stat(label, value, sub) {
 function aboutCard(v) {
   return h('section', { class: 'card' },
     h('div', { class: 'card-head' }, h('h2', null, icon('car'), 'About this vehicle')),
-    v.note ? h('p', { class: 'pre' }, v.note) : h('p', { class: 'muted small' }, 'Add notes like tire size, oil type or the VIN, so they’re handy at the shop.'),
+    v.note ? h('p', { class: 'pre' }, v.note) : null,
+    h('p', { class: 'muted small' }, Object.values(v.glovebox).some(Boolean) ? 'Insurance, roadside and tire details are on the glovebox page.' : 'Add insurance, roadside help, tire pressure and oil type for a printable glovebox page.'),
     h('div', { class: 'row-actions pad' },
-      button('Edit', { kind: 'small', ico: 'edit', onclick: () => vehicleDialog(v) }),
+      h('a', { class: 'btn small soft', href: `#/car/${v.id}/glovebox` }, icon('file'), h('span', null, 'Glovebox page')),
+      button('Glovebox details', { kind: 'small', ico: 'edit', onclick: () => gloveboxDialog(v) }),
+      button('Edit vehicle', { kind: 'small', ico: 'car', onclick: () => vehicleDialog(v) }),
       button(v.archived ? 'Back in use' : 'Sold or stored', { kind: 'small ghost', title: v.archived ? 'Show it with the others again' : 'Hide it from the overview and calendar, keeping its history', onclick: () => {
         store.saveVehicle({ id: v.id, archived: !v.archived });
         toast(v.archived ? `${v.name} is back in use` : `${v.name} moved to Sold or stored`);
