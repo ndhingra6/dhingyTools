@@ -9,6 +9,8 @@ import { occasionType, daysUntil, relativeDays, formatDate, formatMonthDay, next
 import { suggestionsFor, normalize } from './ideas.js';
 import { amazonSearchUrl, googleShoppingUrl, safeUrl, hostLabel } from './shop.js';
 import { getKey, liveSearch, estimateCost, LiveSearchError } from './live.js';
+import { downloadCalendar, atlasImportDialog, atlasFriend, addressBlock, shortPlace, formatAddress } from './connect.js';
+import { readAtlas, matchAtlas } from './atlas.js';
 
 const regionKey = () => store.state.settings.region;
 const occIcon = (type, size = '') => h('span', { class: `occ-ico ${size}`.trim() }, icon(occasionType(type).icon));
@@ -38,6 +40,16 @@ function rowState(r) {
 }
 const giftTiming = g => deliveryChip(deliveryInfo(store.state, g, now()));
 
+/** "Post to Dallas, TX" on a gift that has to be sent, until it's given. */
+function postChip(g) {
+  if (!g.post || g.status === 'given') return null;
+  const p = store.person(g.personId);
+  const f = p ? atlasFriend(p) : null;
+  const place = shortPlace(f);
+  return h('span', { class: `due post${f && formatAddress(f) ? '' : ' due-warn'}`, title: f ? `${f.name}\n${formatAddress(f)}` : 'No address yet: import this person from Friend Atlas' },
+    icon('house'), place ? `Post to ${place}` : 'Post: no address yet');
+}
+
 function amountText(g) {
   if (g.price != null) return money(g.price, { cents: true });
   if (g.estimate) return `~${money(g.estimate[0])}–${money(g.estimate[1])}`;
@@ -53,7 +65,7 @@ function giftRow(g, { showPerson = false, showOccasion = true } = {}) {
   const next = nextStatus(g.status);
   return h('li', { class: `gift-row st-${g.status}` },
     statusPill(g.status),
-    h('button', { type: 'button', class: 'gift-title', onclick: () => giftDialog(g), title: 'Edit' }, h('span', null, g.title), sub ? h('small', null, sub) : null, giftTiming(g)),
+    h('button', { type: 'button', class: 'gift-title', onclick: () => giftDialog(g), title: 'Edit' }, h('span', null, g.title), sub ? h('small', null, sub) : null, giftTiming(g), postChip(g)),
     h('span', { class: 'amount' }, amountText(g)),
     url ? h('a', { class: 'icon-btn', href: url, target: '_blank', rel: 'noopener noreferrer', title: `Open on ${hostLabel(url)}`, 'aria-label': `Open the link for ${g.title}` }, icon('external')) : h('span', { class: 'icon-spacer' }),
     next ? button(advanceLabel(g.status), { kind: 'small ghost advance', ico: 'check', title: advanceLabel(g.status), onclick: () => advanceGift(g) }) : h('span', { class: 'advance-spacer' }));
@@ -258,6 +270,7 @@ export function people() {
   const page = h('div', { class: 'stack' },
     pageHead('People', s.people.length ? plural(s.people.length, 'person', 'people') : 'Everyone you buy for',
       s.people.length > 3 ? search : null,
+      atlasNew() ? button('Import from Friend Atlas', { ico: 'users', onclick: () => atlasImportDialog() }) : null,
       button('Add person', { kind: 'primary', ico: 'plus', onclick: () => personDialog().then(p => p && go(`/person/${p.id}`)) })),
     s.people.length ? [grid, noMatch]
       : empty('users', 'No one here yet', 'Add the people you buy gifts for. Their interests power the gift suggestions.',
@@ -265,6 +278,9 @@ export function people() {
   filter();
   return page;
 }
+
+/** How many Friend Atlas friends in this browser aren't on the list yet. */
+const atlasNew = () => matchAtlas(store.state.people, readAtlas()).filter(m => !m.linked).length;
 
 function personTile(p) {
   const s = store.state;
@@ -313,7 +329,8 @@ export function personPage(id) {
       h('div', { class: 'grow' },
         h('h1', null, p.name),
         facts.length ? h('p', { class: 'muted' }, facts.join(' · ')) : null,
-        p.notes ? h('p', { class: 'notes' }, icon('note'), h('span', null, p.notes)) : null),
+        p.notes ? h('p', { class: 'notes' }, icon('note'), h('span', null, p.notes)) : null,
+        (f => (f && formatAddress(f) ? addressBlock(f, { label: 'Address, from Friend Atlas' }) : null))(atlasFriend(p))),
       h('div', { class: 'row-actions' },
         button('Edit', { ico: 'edit', onclick: () => personDialog(p) }),
         button('Add idea', { ico: 'plus', onclick: () => giftDialog(null, { personId: id, occasionId: planningContext(id).occasion?.id ?? null }) }),
@@ -357,6 +374,7 @@ export function occasions() {
   const bdays = upcoming(s, { now: n }).filter(i => i.kind === 'birthday').slice(0, 6);
   return h('div', { class: 'stack' },
     pageHead('Occasions', 'Holidays, birthdays and everything in between',
+      button('Add to calendar', { ico: 'calendar', title: 'Download your occasions, birthdays and order-by dates for Google or Apple Calendar', onclick: downloadCalendar }),
       button('Add occasion', { kind: 'primary', ico: 'plus', onclick: () => occasionDialog().then(o => o && go(`/occasion/${o.id}`)) })),
     up.length ? h('div', { class: 'grid tiles' }, up.map(o => occasionTile(o)))
       : empty('calendar', 'Nothing coming up', 'Add Christmas, a birthday or any day you give gifts, then pick who it’s for and set a budget.',
@@ -505,6 +523,7 @@ function giftCard(g) {
       p ? h('span', { class: 'gc-person' }, avatar(p, 'xs'), p.name) : null,
       o ? h('span', { class: 'gc-occ' }, o.name) : null),
     giftTiming(g),
+    postChip(g),
     h('div', { class: 'gc-foot' },
       h('span', { class: 'amount' }, amountText(g)),
       url ? h('a', { class: 'icon-btn sm', href: url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `Open the link for ${g.title}`, title: hostLabel(url) }, icon('external')) : null,
