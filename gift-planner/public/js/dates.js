@@ -76,6 +76,13 @@ export function addYears(iso, n = 1) {
   return toISO(dateInYear(d.getFullYear() + n, d.getMonth() + 1, d.getDate()));
 }
 
+/** The calendar day n days later (or earlier, for negative n). */
+export function addDays(iso, n) {
+  const d = parseISO(iso);
+  if (!d) return null;
+  return toISO(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n));
+}
+
 /** The nth weekday (0 = Sunday) of a month, e.g. 2nd Sunday of May. */
 export function nthWeekday(year, month, weekday, n) {
   const first = new Date(year, month - 1, 1);

@@ -4,6 +4,7 @@ import { icon } from './icons.js';
 import { money as fmtMoney } from './shop.js';
 import { STATUS_LABEL } from './store.js';
 import { store } from './ctx.js';
+import { formatDate, relativeDays } from './dates.js';
 
 /** h('div', { class: 'x', onclick: fn }, child, [more], 'text') */
 export function h(tag, props, ...children) {
@@ -44,7 +45,35 @@ export function avatar(person, size = 'md') {
 }
 
 export function statusPill(status) {
-  return h('span', { class: `pill st-${status}` }, status === 'wrapped' ? icon('bow') : null, STATUS_LABEL[status]);
+  return h('span', { class: `pill st-${status}` }, status === 'wrapped' ? icon('bow') : status === 'ordered' ? icon('truck') : null, STATUS_LABEL[status]);
+}
+
+/**
+ * Words for deliveryInfo() from store.js. Short for chips on gift rows,
+ * long for hints and the reminders panel.
+ */
+export function deliveryText(info, { long = false } = {}) {
+  if (!info) return '';
+  const day = formatDate(info.date, { weekday: false });
+  const when = relativeDays(info.days).toLowerCase();
+  const occ = info.occasion?.name;
+  switch (info.kind) {
+    case 'late': return long ? `Arrives ${day}, ${plural(info.daysLate, 'day')} after ${occ}. Try faster shipping or a backup gift.` : `Arrives ${plural(info.daysLate, 'day')} late`;
+    case 'tight': return long ? `Arrives ${day}, the day of ${occ}. Cutting it close.` : 'Arrives on the day';
+    case 'overdue': return long ? `Was due ${day}. Check the tracking.` : `Was due ${day}`;
+    case 'on-way': return info.days === 0 ? 'Arrives today' : `Arrives ${day}${long ? ` (${when})` : ''}`;
+    case 'order-late': return long ? `The order-by date was ${day}. Order now and pick fast shipping, or buy it in a shop.` : 'Order now';
+    case 'order-soon': return info.days === 0 ? (long ? `Order today so it arrives before ${occ}.` : 'Order today') : `Order by ${day}${long ? ` (${when}) so it arrives before ${occ}` : ''}`;
+    case 'order-by': return `Order by ${day}${long ? ` (${when}) so it arrives before ${occ}` : ''}`;
+    default: return '';
+  }
+}
+
+/** A small coloured note on a gift row or card, or null when there's nothing to say. */
+export function deliveryChip(info) {
+  if (!info) return null;
+  const ico = info.kind.startsWith('order') ? 'calendar' : 'truck';
+  return h('span', { class: `due due-${info.level}`, title: deliveryText(info, { long: true }) }, icon(ico), deliveryText(info));
 }
 
 /** A thin progress bar. tone: 'ok' | 'over' | 'muted'. */
