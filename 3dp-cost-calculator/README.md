@@ -12,6 +12,7 @@ What a 3D print really costs. It's a static web app with no build step, no serve
 - **Selling price:** a markup gives the price to charge (for the plate and each piece) and the profit. Set it to 0% for prints that are just for you.
 - **Printers and filaments:** enter them once and pick them in the calculator. A print can use several filaments (multi-colour).
 - **Saved prints:** save a calculation with a name. Saved prints keep the prices they were saved with, so changing a spool price later doesn't rewrite your history. Open one to change it, copy it as a new print, or delete it (with undo). Totals for cost, filament and printing time sit on top.
+- **Sell it:** the tag button on a saved print opens Marketplace Pricer with the print filled in as a new item: its selling price for one piece (at least 20% over cost), your cost as the lowest you'll take, and "3D printed in PLA" as the description.
 - **Exports:** a JSON backup you can restore, and a spreadsheet (CSV) of saved prints with the cost broken down.
 - **Looks:** four colour schemes, light and dark modes, and layouts for phones (with the total pinned to the bottom of the screen) and desktops.
 

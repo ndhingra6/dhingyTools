@@ -6,6 +6,22 @@ import { MONTHS, daysBetween, describeEvery, describeMinutes, shortDate, occurre
 import { spending, appliancesFor, costLog } from './store.js';
 import { applianceDialog, taskDialog } from './forms.js';
 import { costCSV } from './files.js';
+import { sellLink } from '../../../marketplace-pricer/public/js/prefill.js';
+
+/** Where Marketplace Pricer is, from this page (home-maintenance/public/). */
+const MARKET_URL = '../../marketplace-pricer/public/';
+
+/** The details an appliance starts with in Marketplace Pricer when you replace it and sell the old one. */
+export function sellDetails(a, now) {
+  const model = [a.brand, a.model].filter(Boolean).join(' ');
+  const years = a.installed ? Math.max(0, Math.round((daysBetween(a.installed, now) / 365.25) * 10) / 10) : null;
+  return {
+    name: model && !a.name.toLowerCase().includes(model.toLowerCase()) ? `${model} ${a.name.toLowerCase()}` : a.name,
+    category: 'home', condition: 'good', years,
+    description: [model ? `Model: ${model}.` : '', a.filter ? `Takes ${a.filter}.` : ''].filter(Boolean).join(' '),
+    from: 'Home Maintenance Calendar',
+  };
+}
 
 const featureEmoji = key => featureOf(key)?.emoji || '🔧';
 
@@ -50,6 +66,7 @@ export function appliances() {
         h('div', { class: 'app-head' },
           h('span', { class: 'app-emoji', 'aria-hidden': 'true' }, featureEmoji(a.feature)),
           h('div', { class: 'grow' }, h('h2', null, a.name), h('p', { class: 'muted small' }, [[a.brand, a.model].filter(Boolean).join(' '), ageText(a, now)].filter(Boolean).join(' · ') || 'No model saved yet')),
+          h('a', { class: 'icon-btn sm', href: sellLink(MARKET_URL, sellDetails(a, now)), target: '_blank', rel: 'noopener', title: 'Replacing it? Sell the old one in Marketplace Pricer', 'aria-label': `Sell ${a.name} in Marketplace Pricer` }, icon('tag')),
           h('button', { type: 'button', class: 'icon-btn sm', title: 'Edit', 'aria-label': `Edit ${a.name}`, onclick: () => applianceDialog(a) }, icon('edit'))),
         h('dl', { class: 'facts' },
           a.filter ? [h('dt', null, 'Filter or part'), h('dd', null, a.filter)] : null,

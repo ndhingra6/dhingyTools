@@ -9,6 +9,13 @@ import { syncNow, syncStatus } from './autosync.js';
 import { MONTHS, DAYS, describeEvery, shortDate, describeDue, isISO } from './schedule.js';
 import { buildICS, calendarEvents, warrantyEvents, CALENDAR_NAME } from './ics.js';
 import { PALETTES, getPref, setPref } from './theme.js';
+import { billLink } from '../../../subscription-tracker/public/js/prefill.js';
+
+/** Where Subscription Tracker is, from this page (home-maintenance/public/). */
+const SUBS_URL = '../../subscription-tracker/public/';
+
+/** A job you pay a service to do (lawn care, pest control), as a bill for Subscription Tracker. */
+export const serviceBill = t => ({ name: t.title, every: t.every, unit: t.unit, next: t.nextDue, category: 'home', notes: 'A service from Home Maintenance Calendar', from: 'Home Maintenance Calendar' });
 
 /** Ticks a task off today, with undo. */
 export function doneNow(t) {
@@ -110,6 +117,7 @@ export function taskDialog(task) {
     preview,
     h('div', { class: 'field options' },
       h('label', { class: 'check' }, pro, h('span', null, 'Usually a job for a pro')),
+      !isNew ? h('p', { class: 'muted small' }, 'Paying a service for this on a schedule? ', h('a', { href: billLink(SUBS_URL, serviceBill(t)), target: '_blank', rel: 'noopener' }, 'Track it as a bill'), ' in Subscription Tracker.') : null,
       h('label', { class: 'check' }, paused, h('span', null, 'Paused (hidden from Up next and the calendar file)'))),
     field('Notes', notes),
     isNew ? null : h('section', { class: 'set' },

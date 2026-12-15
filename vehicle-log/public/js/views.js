@@ -6,6 +6,20 @@ import { distLabel, volLabel, economyLabel, economy, fuelStretches, averageEcono
 import { vehicleDialog, reminderDialog, entryDialog } from './forms.js';
 import { economyChart } from './chart.js';
 import { alertRows, recallsCard, gloveboxDialog, openRecalls } from './extras.js';
+import { billLink } from '../../../subscription-tracker/public/js/prefill.js';
+
+/** Where Subscription Tracker is, from this page (vehicle-log/public/). */
+const SUBS_URL = '../../subscription-tracker/public/';
+
+/** A car's insurance and registration, ready to track as bills in Subscription Tracker. */
+export function carBills(v, reminders) {
+  const reg = reminders.find(r => /registration|tags?\b/i.test(r.reminder.name));
+  const months = reg?.reminder.everyMonths || 12;
+  return [
+    { label: 'Insurance', bill: { name: `${v.name} insurance`, every: 6, unit: 'month', category: 'insurance', notes: [v.glovebox.insurer, v.glovebox.policy ? `Policy ${v.glovebox.policy}` : ''].filter(Boolean).join(' · '), from: 'Vehicle Log' } },
+    { label: 'Registration', bill: { name: `${v.name} registration`, every: months % 12 ? months : months / 12, unit: months % 12 ? 'month' : 'year', next: reg?.status.dueDate || '', category: 'other', notes: v.plate ? `Plate ${v.plate}` : '', from: 'Vehicle Log' } },
+  ];
+}
 
 const S = () => store.state.settings;
 const fmtNum = (n, d = 0) => Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: d });
@@ -203,10 +217,14 @@ function stat(label, value, sub) {
 }
 
 function aboutCard(v) {
+  const bills = carBills(v, vehicleInfo(v).reminders);
   return h('section', { class: 'card' },
     h('div', { class: 'card-head' }, h('h2', null, icon('car'), 'About this vehicle')),
     v.note ? h('p', { class: 'pre' }, v.note) : null,
     h('p', { class: 'muted small' }, Object.values(v.glovebox).some(Boolean) ? 'Insurance, roadside and tire details are on the glovebox page.' : 'Add insurance, roadside help, tire pressure and oil type for a printable glovebox page.'),
+    h('p', { class: 'muted small' }, 'Track its bills with your subscriptions: ',
+      bills.map((b, i) => [i ? ' or ' : '', h('a', { href: billLink(SUBS_URL, b.bill), target: '_blank', rel: 'noopener' }, b.label.toLowerCase())]),
+      ' in Subscription Tracker.'),
     h('div', { class: 'row-actions pad' },
       h('a', { class: 'btn small soft', href: `#/car/${v.id}/glovebox` }, icon('file'), h('span', null, 'Glovebox page')),
       button('Glovebox details', { kind: 'small', ico: 'edit', onclick: () => gloveboxDialog(v) }),

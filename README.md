@@ -12,7 +12,7 @@ A personal landing page linking to my own tools. The whole site is one self-cont
 - `meal-planner/` – the Meal Planner (plan a week of meals from your recipes; one shopping list with ingredients added up, scaled to your servings and sorted by store aisle). `meal-planner/public/` is the static site. See `meal-planner/README.md`.
 - `home-maintenance/` – the Home Maintenance Calendar (pick your home type and appliances to get a recurring upkeep checklist, tick jobs off, a month calendar, your own tasks, and .ics export for Google or Apple Calendar). `home-maintenance/public/` is the static site. See `home-maintenance/README.md`.
 - `vehicle-log/` – the Vehicle Log (oil changes, tire rotations, mileage and fuel for every car in the family; reminders by miles or months, whichever comes first; fuel economy, cost per mile and a calendar (.ics) export). `vehicle-log/public/` is the static site. See `vehicle-log/README.md`.
-- `hub/` – code the home page uses across all the tools (the one-file backup and Coming up). `cd hub && npm test` runs its tests; `npm run serve` serves the whole site at http://localhost:8080/.
+- `hub/` – code the home page uses across all the tools (the one-file backup, Coming up and the combined calendar). `cd hub && npm test` runs its tests; `npm run serve` serves the whole site at http://localhost:8080/.
 - `downloads/` – downloadable packages, e.g. `downloads/friend-atlas.zip` (the full Friend Atlas version).
 
 ## Adding or editing a tool
@@ -34,6 +34,9 @@ The header has six color palettes (Sage, Ocean, Lavender, Rose, Amber, Slate) an
 
 ## Coming up
 Above the tiles, **Coming up** lists what needs doing this week across the tools, late things first: home jobs that are due or late (Home Maintenance), car services due (Vehicle Log), free trials ending and renewals (Subscription Tracker), gifts to order, birthdays and occasions (Gift Planner), tonight's dinner (Meal Planner) and listings due a price drop (Marketplace Pricer). Each line opens its tool. Tiles with something late or due today get a small badge. Click the heading to fold the panel away (remembered in the browser); it hides itself when nothing is coming up. It only reads each tool's saved data, using that tool's own code, so the dates match what the tool shows. The code is in `hub/js/upnext.js`.
+
+## One calendar for everything
+**Calendar** (top right) downloads one `.ics` file with the dates from Gift Planner (occasions, birthdays, order-by dates), Subscription Tracker (renewals, trials ending), Home Maintenance (every job, repeating, and warranties) and Vehicle Log (services due). Tick which tools to include. Each tool's own calendar code makes its events, so reminders and repeats match that tool's own export, and event IDs stay the same, so importing a newer file updates events instead of doubling them. The code is in `hub/js/calendar.js`.
 
 ## Search
 The search box at the top of the home page (press **/** to jump to it) finds things in every tool saved in this browser: friends, people, occasions and gifts, subscriptions and cards, budgets and goals, saved prints, items for sale, recipes (by name, tag or ingredient), home jobs and appliances (by model or filter size), and cars (by name, make, plate or VIN). Results open the right page of the tool. Use the arrow keys and Enter, or click. The code is in `hub/js/search.js`.

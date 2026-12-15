@@ -9,6 +9,24 @@ import { slicerStrip } from './import.js';
 import { makeQuote } from './quoteview.js';
 import { lineFromJob } from './quote.js';
 import { jobOfPrint } from './store.js';
+import { sellLink } from '../../../marketplace-pricer/public/js/prefill.js';
+
+/** Where Marketplace Pricer is, from this page (3dp-cost-calculator/public/). */
+const MARKET_URL = '../../marketplace-pricer/public/';
+
+/** The details a print starts with in Marketplace Pricer: one piece, never below its cost. */
+export function sellDetails(p, k) {
+  const each = k.pieces > 1 ? k.pricePerPiece : k.price;
+  const cost = k.perPiece;
+  const mats = [...new Set(p.snapshot.filaments.map(f => f.material))].join(' and ');
+  return {
+    name: p.name, category: 'other', condition: 'new',
+    price: Math.max(each, cost) > 0 ? Math.ceil(Math.max(each, cost * 1.2)) : null,
+    floor: cost > 0 ? Math.ceil(cost) : null,
+    description: `3D printed${mats ? ` in ${mats}` : ''}.`,
+    from: '3DP Cost Calculator',
+  };
+}
 
 const S = () => store.state.settings;
 const pct = (part, total) => (total > 0 ? Math.round((part / total) * 100) : 0);
@@ -277,6 +295,7 @@ function printRow(p, k) {
     h('div', { class: 'print-acts' },
       h('button', { type: 'button', class: 'icon-btn sm', title: 'Open in the calculator', 'aria-label': `Open ${p.name}`, onclick: () => open(false) }, icon('edit')),
       h('button', { type: 'button', class: 'icon-btn sm', title: 'Customer quote', 'aria-label': `Quote for ${p.name}`, onclick: () => makeQuote([lineFromJob(jobOfPrint(p))]) }, icon('file')),
+      h('a', { class: 'icon-btn sm', href: sellLink(MARKET_URL, sellDetails(p, k)), target: '_blank', rel: 'noopener', title: 'Sell it: add it to Marketplace Pricer', 'aria-label': `Sell ${p.name} in Marketplace Pricer` }, icon('tag')),
       h('button', { type: 'button', class: 'icon-btn sm', title: 'Copy into the calculator as a new print', 'aria-label': `Copy ${p.name}`, onclick: () => open(true) }, icon('copy')),
       h('button', { type: 'button', class: 'icon-btn sm', title: 'Delete', 'aria-label': `Delete ${p.name}`, onclick: () => {
         const undo = store.removePrint(p.id);

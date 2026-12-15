@@ -385,6 +385,8 @@ dialog::backdrop { background: rgba(10,20,15,.45); }
 .modes button.tb { color: var(--text); display: inline-flex; align-items: center; gap: 6px; }
 .modes button.tb + button.tb { border-left: 1px solid var(--border); }
 .tb svg { width: 16px; height: 16px; }
+/* Narrow screens: icons only (the words stay for screen readers). */
+@media (max-width: 600px) { .page-opts .tb { font-size: 0; gap: 0; padding: 9px 12px; } .page-opts .tb svg { width: 19px; height: 19px; } }
 
 /* Resizing tiles */
 .editbar {
@@ -497,7 +499,7 @@ body.has-bg .hint {
 .status { min-height: 1.3em; font-size: .88rem; color: var(--muted); margin-top: 8px !important; }
 
 /* ---- Back up all my tools ---- */
-#bkdlg { width: min(620px, calc(100vw - 24px)); }
+#bkdlg, #caldlg { width: min(620px, calc(100vw - 24px)); }
 .bk-list { list-style: none; margin: 8px 0 0; padding: 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
 .bk-row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.4fr) auto; gap: 4px 12px; align-items: center; padding: 9px 12px; font-size: .9rem; }
 .bk-row + .bk-row { border-top: 1px solid var(--border); }
@@ -572,11 +574,12 @@ body.has-bg .upnext { background: color-mix(in srgb, var(--surface) var(--tile-a
     <div class="modes" id="modes" role="group" aria-label="Light or dark">
       <button data-mode="auto">Auto</button><button data-mode="light">Light</button><button data-mode="dark">Dark</button>
     </div>
-    <div class="modes" role="group" aria-label="Page options">
+    <div class="modes page-opts" role="group" aria-label="Page options">
       <button class="tb" id="resize-btn" aria-pressed="false" title="Make tiles bigger or smaller">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>Resize tiles</button><button class="tb" id="bg-btn" title="Background photo slideshow">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>Background</button><button class="tb" id="bk-btn" title="Back up or restore every tool's data">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 17v3h16v-3"/></svg>Backup</button>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 17v3h16v-3"/></svg>Backup</button><button class="tb" id="cal-btn" title="All your tools' dates in one calendar file">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Calendar</button>
     </div>
   </div>
 </header>
@@ -705,6 +708,26 @@ body.has-bg .upnext { background: color-mix(in srgb, var(--surface) var(--tile-a
     <p class="status" id="bk-status" role="status"></p>
     <p class="note">Background photos you added aren't included, since they can be large. Each tool's own Download backup still works too.</p>
     <div class="actions"><button class="btn" id="bk-done">Done</button></div>
+  </div>
+</dialog>
+
+<dialog id="caldlg" aria-labelledby="caldlg-title">
+  <div class="dlg">
+    <div class="dlg-head">
+      <h2 id="caldlg-title">One calendar for everything</h2>
+      <button class="close" id="cal-close" aria-label="Close">✕</button>
+    </div>
+    <p class="bk-lead">One calendar file with the dates from all your tools, with the same reminders and repeats each tool uses. Import it once into Google, Apple or Outlook Calendar. It's a copy: download a new one after big changes (importing it again updates events rather than doubling them).</p>
+    <h3>What to include</h3>
+    <ul class="bk-list" id="cal-list"></ul>
+    <p class="bk-lead" id="cal-empty" hidden>Nothing to add yet. Use Gift Planner, Subscription Tracker, Home Maintenance or Vehicle Log in this browser and their dates show up here.</p>
+    <div class="actions"><button class="btn primary" id="cal-download">Download calendar file</button></div>
+    <p class="status" id="cal-status" role="status"></p>
+    <h3>Google Calendar</h3>
+    <p class="bk-lead">On a computer, open calendar.google.com. Make a new calendar called “dhingyTools” (next to Other calendars, press +, then Create new calendar). Then Settings (the gear) → Import &amp; export: pick the file, choose that calendar, and Import.</p>
+    <h3>Apple Calendar</h3>
+    <p class="bk-lead">On a Mac, open the file or use File → Import. On an iPhone or iPad, open the downloaded file from Files or Mail and tap Add All.</p>
+    <div class="actions"><button class="btn" id="cal-done">Done</button></div>
   </div>
 </dialog>
 
@@ -1204,6 +1227,7 @@ body.has-bg .upnext { background: color-mix(in srgb, var(--surface) var(--tile-a
 </script>
 <script type="module" src="hub/js/backup-ui.js"></script>
 <script type="module" src="hub/js/upnext-ui.js"></script>
+<script type="module" src="hub/js/calendar-ui.js"></script>
 <script type="module" src="hub/js/search-ui.js"></script>
 </body>
 </html>
