@@ -65,6 +65,13 @@ function render() {
 }
 
 addEventListener('hashchange', render);
+
+// Birthdays and occasions from Gift Planner (same browser) on the week plan.
+import('./occasions.js').then(m => {
+  V.setOccasions(m);
+  render();
+  addEventListener('storage', e => { if (e.key === m.GIFT_KEY || e.key === null) render(); });
+}).catch(err => console.warn('Gift Planner occasions are not available here.', err));
 document.addEventListener('mp-render', render);
 store.subscribe(() => render());
 
