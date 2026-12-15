@@ -8,6 +8,8 @@ import { normalizeState as normalizeBudget } from '../../budget-sleuth/public/js
 import { normalizeState as normalizePrints } from '../../3dp-cost-calculator/public/js/store.js';
 import { normalizeState as normalizeMarket } from '../../marketplace-pricer/public/js/store.js';
 import { normalizeState as normalizeMeals } from '../../meal-planner/public/js/store.js';
+import { normalizeState as normalizePantry, placeOf } from '../../pantry/public/js/store.js';
+import { qtyText } from '../../pantry/public/js/stock.js';
 import { normalizeState as normalizeHome } from '../../home-maintenance/public/js/store.js';
 import { normalizeState as normalizeCars } from '../../vehicle-log/public/js/store.js';
 
@@ -68,6 +70,10 @@ export const SOURCES = [
   {
     name: 'Meal Planner', key: 'meal-planner:v1', url: 'meal-planner/public/', normalize: normalizeMeals,
     records: s => s.recipes.map(r => ({ kind: 'Recipe', title: r.name, detail: r.tags.join(', '), text: r.ingredients, url: '#/recipes' })),
+  },
+  {
+    name: 'Pantry & Freezer', key: 'pantry:v1', url: 'pantry/public/', normalize: normalizePantry,
+    records: s => s.items.map(i => ({ kind: 'Food', title: i.name, detail: join(qtyText(i), placeOf(i.place).name, i.useBy ? `use by ${i.useBy}` : ''), text: i.notes, url: '#/' })),
   },
   {
     name: 'Home Maintenance Calendar', key: 'home-maint:v1', url: 'home-maintenance/public/', normalize: normalizeHome,

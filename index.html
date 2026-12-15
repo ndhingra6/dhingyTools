@@ -112,11 +112,20 @@ const TOOLS = [
              <path d="M8 10v13a3.5 3.5 0 0 0 7 0V10M11.5 10v44"/>
              <path d="M56 10c-4 2-6 8-6 15 0 3 2 4 4 4h2v25"/>
            </svg>`,
-    description: "Plan the week's breakfasts, lunches and dinners from your own recipes, and get one shopping list with the ingredients added together and sorted by store aisle. Type ingredients the way recipes write them (\"1 1/2 cups flour\", \"2 cloves garlic, minced\") and it reads the amounts, scales them to the servings you plan, and adds cups to tablespoons and grams to pounds. Put the aisles in the order of your store, move an item to another aisle once and it remembers, tick things off as you shop, keep staples like salt off the list, add extras like paper towels, and copy, share or print the list. Copy last week's plan in one tap. Comes with a few sample recipes to try.",
+    description: "Plan the week's breakfasts, lunches and dinners from your own recipes, and get one shopping list with the ingredients added together and sorted by store aisle. Type ingredients the way recipes write them (\"1 1/2 cups flour\", \"2 cloves garlic, minced\") and it reads the amounts, scales them to the servings you plan, and adds cups to tablespoons and grams to pounds. Put the aisles in the order of your store, move an item to another aisle once and it remembers, tick things off as you shop, keep staples like salt off the list, add extras like paper towels, and copy, share or print the list. Copy last week's plan in one tap. If you use Pantry & Freezer, what you already have is left off the list (or only the rest is bought). Comes with a few sample recipes to try.",
     cost: "Free.",
     requirements: "Any modern browser. Your recipes and plans are saved only in the browser you use, so download a backup from time to time.",
     url: "meal-planner/public/",
     color: "#4169e1"
+  },
+  {
+    name: "Pantry & Freezer",
+    icon: "🧊",
+    description: "Know what food you have at home and what to use first. Add things in a few words (\"2 cans black beans, chicken thighs, milk\") and it guesses whether they go in the pantry, fridge or freezer, then set amounts and use-by dates with one tap (3 days, a week, 3 months). See what to use soon and what's past its date, tap \"Used it\" as you cook, and move leftovers to the freezer with a fresh date. Say when something counts as running low and it shows up on the Shopping List. Meal Planner leaves out what you already have, and Coming up on the home page flags food that expires soon.",
+    cost: "Free.",
+    requirements: "Any modern browser. Your food list is saved only in the browser you use, so download a backup from time to time. Meal Planner and the Shopping List read it from the same browser.",
+    url: "pantry/public/",
+    color: "#225f99"
   },
   {
     name: "Home Maintenance Calendar",
@@ -144,7 +153,7 @@ const TOOLS = [
   {
     name: "Shopping List",
     icon: "🛒",
-    description: "One shopping list from all your tools: this week's groceries from Meal Planner (added up and sorted by aisle), gift ideas still to buy from Gift Planner (grouped by store), and the filters and parts for home jobs due in the next month from Home Maintenance Calendar. Add anything else, tick things off as you shop, then copy, share or print it.",
+    description: "One shopping list from all your tools: this week's groceries from Meal Planner (added up and sorted by aisle, less what Pantry & Freezer says you have), food running low in Pantry & Freezer, gift ideas still to buy from Gift Planner (grouped by store), and the filters and parts for home jobs due in the next month from Home Maintenance Calendar. Add anything else, tick things off as you shop, then copy, share or print it.",
     cost: "Free.",
     requirements: "Any modern browser. It reads what the other tools have saved in this same browser; ticks and things you add are saved here too.",
     url: "hub/shopping.html",

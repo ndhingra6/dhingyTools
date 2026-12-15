@@ -13,6 +13,8 @@ import { normalizeState as normalizeMeals, SLOTS } from '../../meal-planner/publ
 import { normalizeState as normalizeMarket } from '../../marketplace-pricer/public/js/store.js';
 import { staleDrop } from '../../marketplace-pricer/public/js/pricing.js';
 import { money } from '../../subscription-tracker/public/js/money.js';
+import { normalizeState as normalizePantry, placeOf } from '../../pantry/public/js/store.js';
+import { useSoon, useByLevel } from '../../pantry/public/js/stock.js';
 
 /** How far ahead "Coming up" looks, in days. */
 export const WINDOW = 7;
@@ -130,6 +132,19 @@ export const SOURCES = [
         title: `${m.slot === 'dinner' ? 'Tonight' : slotName.get(m.slot)}: ${m.recipeId ? recipes.get(m.recipeId) || 'Recipe' : m.note}`,
         detail: '',
       }));
+    },
+  },
+  {
+    id: 'pantry', name: 'Pantry & Freezer', key: 'pantry:v1', url: 'pantry/public/#/soon', normalize: normalizePantry,
+    items(s, today) {
+      return useSoon(s.items, today, s.settings.soonDays).map(it => {
+        const expired = useByLevel(it, today) === 'expired';
+        return {
+          date: it.useBy, level: expired ? 'late' : levelOf(it.useBy, today),
+          title: expired ? `${it.name} is past its use-by date` : `Use up ${it.name}`,
+          detail: `In the ${placeOf(it.place).name.toLowerCase()}`,
+        };
+      });
     },
   },
   {

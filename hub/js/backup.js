@@ -50,6 +50,10 @@ export const APPS = [
     summary: d => `${plural(len(d?.recipes), 'recipe')}, ${plural(Object.keys(d?.plan || {}).length, 'planned day')}`,
   },
   {
+    id: 'pantry', name: 'Pantry & Freezer', prefixes: ['pantry:'], main: 'pantry:v1',
+    summary: d => plural(len(d?.items), 'thing'),
+  },
+  {
     id: 'home-maint', name: 'Home Maintenance Calendar', prefixes: ['home-maint:'], main: 'home-maint:v1',
     summary: d => `${plural(len(d?.tasks), 'task')}, ${plural(len(d?.appliances), 'appliance')}`,
   },
