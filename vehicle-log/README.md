@@ -10,6 +10,10 @@ Oil changes, tire rotations, mileage and fuel for every car in the family. It's 
 - **History** of every entry, for one car or all of them and by year, with totals.
 - **Units:** miles or kilometres, gallons or litres, mpg-style or per-100 economy. Switching converts what you've already logged.
 - **Exports:** a calendar file (.ics) with every reminder's due date and an alert a week before, a JSON backup you can restore (or give to family), and a spreadsheet (CSV) of the log.
+- **Recalls and warranties:** look up safety recalls for each car's year, make and model in the US government's NHTSA database (only those three are sent), mark them fixed, and open NHTSA's own VIN check. Open recalls show on the overview. Warranties end at a date or a distance, whichever comes first, and show as "Ending" when close.
+- **Glovebox page:** insurance and claims phone, roadside help, tire pressure and size, oil type, fuel, the next services and open recalls on one printable page per vehicle.
+- **Share with family:** each browser keeps its own copy, so share a link or a sync file and the other phone merges it in. New entries are added, the newer version of anything changed wins, deletions carry over, and units are converted. The log travels in the part of the link after #, which browsers never send to a server.
+- **Yearly cost report:** fuel, service, distance, cost per mile, economy and fuel price for each car, which one costs most to run, and a chart of the average fuel price month by month.
 - **Looks:** four colour schemes, light and dark, and layouts for phones and desktops.
 
 ## Running it
@@ -36,7 +40,7 @@ Everything is saved in your browser's localStorage under `vehicle-log:v1`. Nothi
 ## Development
 
 ```sh
-npm test             # unit tests: reminders, fuel economy, driving rate, the store, unit conversion, CSV and calendar export
+npm test             # unit tests: reminders, fuel economy, the store, unit conversion, exports, merging and share links, recalls, warranties and the report
 ```
 
 Layout:
@@ -44,7 +48,11 @@ Layout:
 - `public/js/calc.js`: dates, units, fuel economy, driving rate and reminder status
 - `public/js/store.js`: the data model and validation, saved to localStorage
 - `public/js/files.js`: the spreadsheet (CSV) and calendar (.ics) exports
-- `public/js/chart.js`: the fuel economy chart
+- `public/js/chart.js`: the line charts (fuel economy, fuel price)
+- `public/js/recalls.js`: the NHTSA recall lookup and warranty status
+- `public/js/report.js`: the yearly cost report
+- `public/js/sync.js`: merging, share links and sync files
+- `public/js/extras.js`: the recall, glovebox, report and sharing pages and dialogs
 - `public/js/money.js`, `ui.js`, `icons.js`: shared with the other tools
 - `public/js/views.js`, `forms.js`: pages and dialogs
 - `public/js/app.js`: routing and the page shell
