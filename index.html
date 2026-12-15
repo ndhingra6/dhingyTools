@@ -535,6 +535,14 @@ dialog::backdrop { background: rgba(10,20,15,.45); }
 }
 .cw .actions { padding: 12px 0 0; }
 
+.page-preview {
+  position: fixed; top: 0; bottom: 0; z-index: 40; pointer-events: none;
+  border-inline: 2px dashed var(--accent);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+.page-preview[hidden] { display: none; }
+#page-w-out, #page-pad-out { display: inline-block; min-width: 4.2em; font-variant-numeric: tabular-nums; }
+
 /* Resizing tiles */
 .editbar {
   display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px;
@@ -1345,14 +1353,40 @@ body.has-bg .widget { background: color-mix(in srgb, var(--surface) var(--tile-a
   };
   tileMin.oninput = () => { layout.base = Number(tileMin.value); applySizes(); };
   const pageWIn = document.getElementById("page-w"), padIn = document.getElementById("page-pad");
+  // While a slider is dragged, only a dashed outline shows where the page edges will be.
+  // The page itself changes when the slider is let go, so the slider doesn't jump
+  // around under the pointer as the page reflows.
+  const pagePreview = el("div", { class: "page-preview", "aria-hidden": "true", hidden: "" });
+  document.body.appendChild(pagePreview);
+  function previewPage(w, pad) {
+    const vw = document.documentElement.clientWidth;
+    let max = w >= FULL_W ? vw : Math.min(w, vw);
+    const side = [...document.querySelectorAll(".wcol")].filter(c => c.offsetWidth && getComputedStyle(c).position === "fixed");
+    if (side.length) max = Math.min(max, vw - 2 * side[0].offsetWidth - 32 - 2 * pad);
+    const inner = Math.max(0, max - 2 * pad);
+    pagePreview.style.left = (vw - inner) / 2 + "px";
+    pagePreview.style.width = inner + "px";
+    pagePreview.hidden = false;
+  }
+  function syncOutputs(w, pad) {
+    document.getElementById("page-w-out").textContent = w >= FULL_W ? "Full" : w + " px";
+    document.getElementById("page-pad-out").textContent = pad + " px";
+  }
   function syncPageCtl() {
     pageWIn.value = layout.pageW; padIn.value = layout.pad;
     document.getElementById("page-w-out").textContent = layout.pageW >= FULL_W ? "Full" : layout.pageW + " px";
     document.getElementById("page-pad-out").textContent = layout.pad + " px";
   }
-  pageWIn.oninput = () => { layout.pageW = Number(pageWIn.value); applyPage(); syncPageCtl(); };
-  padIn.oninput = () => { layout.pad = Number(padIn.value); applyPage(); syncPageCtl(); };
-  pageWIn.onchange = padIn.onchange = saveLayout;
+  pageWIn.oninput = padIn.oninput = () => {
+    const w = Number(pageWIn.value), pad = Number(padIn.value);
+    syncOutputs(w, pad); previewPage(w, pad);
+  };
+  pageWIn.onchange = padIn.onchange = () => {
+    pagePreview.hidden = true;
+    layout.pageW = Number(pageWIn.value); layout.pad = Number(padIn.value);
+    applyPage(); syncPageCtl(); saveLayout();
+  };
+  [pageWIn, padIn].forEach(i => i.addEventListener("blur", () => { pagePreview.hidden = true; }));
   tileMin.onchange = saveLayout;
   // While resizing, clicks on a tile don't open the tool
   grid.addEventListener("click", e => {
