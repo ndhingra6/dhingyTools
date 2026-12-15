@@ -48,7 +48,7 @@ export function defaultSettings() {
   return { currency: 'USD', warnAt: 80 };
 }
 export function emptyState() {
-  return { version: 1, categories: STARTER_CATEGORIES.map(c => normalizeCategory(c)), txns: [], recurring: [], goals: [], subLink: normalizeSubLink(null), settings: defaultSettings() };
+  return { version: 1, categories: STARTER_CATEGORIES.map(c => normalizeCategory(c)), txns: [], recurring: [], goals: [], subLink: normalizeSubLink(null), links: normalizeLinks(null), settings: defaultSettings() };
 }
 
 // ---------- Validation ----------
@@ -88,6 +88,8 @@ export function normalizeTxn(t, today = todayISO(), catIds) {
     desc: str(t?.desc, 200),
     recurringId: str(t?.recurringId, 80),
     subId: str(t?.subId, 80),
+    linkSrc: LINK_SOURCES.includes(t?.linkSrc) ? t.linkSrc : '',
+    linkId: LINK_SOURCES.includes(t?.linkSrc) ? str(t?.linkId, 200) : '',
     createdAt: str(t?.createdAt, 40) || new Date().toISOString(),
   };
 }
@@ -155,6 +157,30 @@ export function normalizeSubLink(l, today = todayISO()) {
   };
 }
 
+/** The tools that can add their costs or sales here (see links.js). */
+export const LINK_SOURCES = ['vehicle-log', 'home-maint', 'gift-planner', 'mkt-pricer'];
+export const LINK_DEFAULT_CATEGORY = { 'vehicle-log': 'transport', 'home-maint': 'rent', 'gift-planner': 'gifts', 'mkt-pricer': 'other-income' };
+
+/**
+ * The links with the other tools, one per tool: when on, its items from
+ * `since` on are kept in step as transactions in categoryId. skip: the ids
+ * of items whose transaction you deleted here, so they don't come back.
+ */
+export function normalizeLinks(raw) {
+  const out = {};
+  for (const id of LINK_SOURCES) {
+    const l = raw?.[id];
+    const on = !!l?.on;
+    out[id] = {
+      on,
+      since: isISODate(l?.since) ? l.since : '',
+      categoryId: str(l?.categoryId, 80) || LINK_DEFAULT_CATEGORY[id],
+      skip: on && Array.isArray(l?.skip) ? [...new Set(l.skip.map(x => str(x, 200)).filter(Boolean))].slice(-500) : [],
+    };
+  }
+  return out;
+}
+
 export function normalizeSettings(raw) {
   const d = defaultSettings();
   return {
@@ -178,6 +204,7 @@ export function normalizeState(raw, today) {
     recurring: uniq(raw.recurring, r => normalizeRecurring(r, today, ids)),
     goals: uniq(raw.goals, g => normalizeGoal(g, today)),
     subLink: normalizeSubLink(raw.subLink, today),
+    links: normalizeLinks(raw.links),
     settings: normalizeSettings(raw.settings),
   };
 }
@@ -302,11 +329,20 @@ export function createStore(storage = globalThis.localStorage) {
     removeTxn(id) {
       return commit(s => {
         const index = s.txns.findIndex(t => t.id === id);
-        return index < 0 ? null : { txn: s.txns.splice(index, 1)[0], index };
+        if (index < 0) return null;
+        const txn = s.txns.splice(index, 1)[0];
+        // From another tool: remember not to add it again.
+        const link = txn.linkSrc && s.links[txn.linkSrc];
+        if (link?.on && !link.skip.includes(txn.linkId)) link.skip.push(txn.linkId);
+        return { txn, index };
       });
     },
     restoreTxn({ txn, index }) {
-      commit(s => { if (!s.txns.some(t => t.id === txn.id)) s.txns.splice(Math.min(index, s.txns.length), 0, txn); });
+      commit(s => {
+        if (!s.txns.some(t => t.id === txn.id)) s.txns.splice(Math.min(index, s.txns.length), 0, txn);
+        const link = txn.linkSrc && s.links[txn.linkSrc];
+        if (link) link.skip = link.skip.filter(x => x !== txn.linkId);
+      });
     },
 
     // Categories
@@ -436,6 +472,39 @@ export function createStore(storage = globalThis.localStorage) {
         s.txns.push(...added);
         s.subLink = normalizeSubLink({ ...s.subLink, posted }, today);
         return added;
+      });
+    },
+
+    // Links with the other tools
+    /**
+     * Turns a link on or off, or changes its category or start date. Turning
+     * it on starts it from `since` (this month unless given). Transactions it
+     * already added follow a new category.
+     */
+    setLink(id, patch, today = todayISO()) {
+      if (!LINK_SOURCES.includes(id)) return;
+      commit(s => {
+        const prev = s.links[id];
+        const next = { ...prev, ...patch };
+        if (patch.on && !prev.on) { next.since = patch.since || `${monthKey(today)}-01`; next.skip = []; }
+        if (!next.on) next.since = '';
+        s.links = normalizeLinks({ ...s.links, [id]: next });
+        if (patch.categoryId) s.txns.forEach(t => { if (t.linkSrc === id) t.categoryId = s.links[id].categoryId; });
+      });
+    },
+    /** Applies a plan from links.js ({ add, update, remove }). Returns how many were added. */
+    applyLinkPlan({ add, update, remove }, today = todayISO()) {
+      if (!add.length && !update.length && !remove.length) return 0;
+      return commit(s => {
+        const ids = catIds();
+        const gone = new Set(remove);
+        s.txns = s.txns.filter(t => !gone.has(t.id));
+        for (const { id, patch } of update) {
+          const i = s.txns.findIndex(t => t.id === id);
+          if (i >= 0) s.txns[i] = normalizeTxn({ ...s.txns[i], ...patch }, today, ids);
+        }
+        s.txns.push(...add.map(t => normalizeTxn(t, today, ids)));
+        return add.length;
       });
     },
 

@@ -1,5 +1,6 @@
 // Pages: the month overview, the transaction list and the budgets page.
-import { store, today, money, go, rerender, summary, subscriptions, syncSubscriptions } from './ctx.js';
+import { store, today, money, go, rerender, summary, subscriptions, syncSubscriptions, syncLinks } from './ctx.js';
+import { SOURCES, sourceOf, readSource, sourceCurrency, SINCE_CHOICES, sinceChoice } from './links.js';
 import { h, icon, button, plural, toast, catBadge } from './ui.js';
 import { history, shiftMonth, totalBudget, recurringMonthly, averageSpend, yearSummary, changesVsLastMonth } from './budget.js';
 import { forecast } from './goals.js';
@@ -212,7 +213,7 @@ function txnRow(x, t, { showDate = true } = {}) {
     catBadge(cat, 'sm'),
     h('span', { class: 'txn-main' },
       h('button', { type: 'button', class: 'name-link', onclick: () => txnDialog(x) }, x.note || x.desc || cat?.name || 'Transaction'),
-      h('span', { class: 'muted small' }, [showDate ? fmtDate(x.date, t) : null, cat ? cat.name : 'No category', x.recurringId ? 'Recurring' : null].filter(Boolean).join(' · '))),
+      h('span', { class: 'muted small' }, [showDate ? fmtDate(x.date, t) : null, cat ? cat.name : 'No category', x.recurringId ? 'Recurring' : null, x.linkSrc ? sourceOf(x.linkSrc)?.name : null].filter(Boolean).join(' · '))),
     h('span', { class: 'txn-amt num' }, `${x.kind === 'income' ? '+' : ''}${money(x.amount)}`));
 }
 
@@ -338,6 +339,7 @@ export function budgets() {
       h('div', { class: 'stack' },
         subsLinkCard(t),
         mealsLinkCard(t),
+        toolsLinkCard(t),
         h('section', { class: 'card' },
           cardHead('Recurring', 'repeat', button('Add', { kind: 'small', ico: 'plus', onclick: () => recurringDialog() })),
           h('p', { class: 'muted small pad-x' }, 'Rent, pay and bills that happen every month. Each one adds itself on its day.'),
@@ -425,6 +427,58 @@ function mealsLinkCard(t) {
         : h('span', { class: 'tag warn' }, icon('alert'), `The planned meals would go over by about ${money(spent + m.toCome - budget)}`)) : null,
     !sameCurrency ? h('p', { class: 'muted small' }, `Meal Planner uses ${m.currency} and this budget uses ${settings().currency}, so the amounts can’t be compared. Change one of them in Settings.`) : null,
     h('p', { class: 'muted small' }, 'Estimates from the prices in Meal Planner. Nothing is added as spending here; your grocery shops are.'));
+}
+
+// ---------- Vehicle Log, Home Maintenance, Gift Planner and Marketplace Pricer ----------
+
+function toolsLinkCard(t) {
+  const anyOn = SOURCES.some(src => store.state.links[src.id].on);
+  return h('section', { class: `card link-card${anyOn ? ' on' : ''}` },
+    cardHead('Your other tools', 'sparkle'),
+    h('p', { class: 'muted small' }, 'Costs and sales you log in these tools can count here automatically, so you don’t type them twice. They need to be used in this same browser.'),
+    h('ul', { class: 'tool-links' }, SOURCES.map(src => toolLinkRow(src, t))));
+}
+
+function toolLinkRow(src, t) {
+  const link = store.state.links[src.id];
+  const data = readSource(src);
+  const open = h('a', { class: 'btn small ghost', href: src.url, target: '_blank', rel: 'noopener' }, h('span', null, 'Open'), icon('external', 'ext'));
+  const head = h('div', { class: 'tool-link-head' }, h('strong', null, icon(src.icon), ' ', src.name), h('span', { class: 'spacer' }), open);
+  if (!data || !src.count(data)) {
+    return h('li', { class: 'tool-link' }, head,
+      h('p', { class: 'muted small' }, `Nothing saved in ${src.name} in this browser yet. `, src.blurb));
+  }
+  const cur = sourceCurrency(src, data);
+  const sameCurrency = cur === settings().currency;
+  const kind = src.kind;
+  const cats = store.state.categories.filter(c => c.kind === kind && !c.archived);
+  const counted = store.state.txns.filter(x => x.linkSrc === src.id);
+  const thisMonth = counted.filter(x => x.date.startsWith(monthKey(t)));
+  const monthTotal = thisMonth.reduce((a, x) => a + x.amount, 0);
+  const toggle = h('label', { class: 'check link-toggle' },
+    h('input', { type: 'checkbox', checked: link.on, disabled: !sameCurrency && !link.on, onchange: e => {
+      const on = e.target.checked;
+      const patch = { on };
+      if (on && !cats.some(c => c.id === link.categoryId) && cats[0]) patch.categoryId = cats[0].id;
+      store.setLink(src.id, patch, t);
+      const n = on ? syncLinks(t) : 0;
+      toast(on ? `${src.name} now counts in your budget${n ? `; ${plural(n, src.unit[0], src.unit[1])} from this month added` : ''}` : `${src.name} is no longer added. What was already added stays.`);
+    } }),
+    h('span', null, h('strong', null, kind === 'income' ? 'Count them as income' : 'Count them in my budget'), h('br'),
+      h('span', { class: 'muted small' }, src.blurb)));
+  return h('li', { class: `tool-link${link.on ? ' on' : ''}` }, head, toggle,
+    !sameCurrency ? h('p', { class: 'muted small' }, `${src.name} uses ${cur} and this budget uses ${settings().currency}, so its amounts can’t be added. Change one of them in Settings.`) : null,
+    link.on ? h('div', { class: 'grid2' },
+      field2(kind === 'income' ? 'Add them to' : 'Add them to', h('select', { onchange: e => store.setLink(src.id, { categoryId: e.target.value }, t) },
+        cats.map(c => h('option', { value: c.id, selected: c.id === link.categoryId }, `${c.emoji}  ${c.name}`)))),
+      field2('Starting from', h('select', { onchange: e => {
+        const choice = SINCE_CHOICES.find(c => c.id === e.target.value);
+        store.setLink(src.id, { since: choice.date(t) }, t);
+        syncLinks(t);
+      } }, SINCE_CHOICES.map(c => h('option', { value: c.id, selected: c.id === sinceChoice(link.since, t) }, c.label))))) : null,
+    link.on && sameCurrency ? h('p', { class: 'muted small' }, thisMonth.length
+      ? `This month: ${plural(thisMonth.length, src.unit[0], src.unit[1])}, ${money(monthTotal)}.${counted.length > thisMonth.length ? ` ${counted.length} in all.` : ''}`
+      : `Nothing from ${src.name} this month yet.${counted.length ? ` ${counted.length} in all.` : ''}`) : null);
 }
 
 const field2 = (label, control) => h('label', { class: 'field inline-field' }, h('span', { class: 'field-label' }, label), control);

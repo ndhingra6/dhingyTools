@@ -4,6 +4,7 @@ import { todayISO } from './dates.js';
 import { money as fmtMoney } from './money.js';
 import { monthSummary, dueDate } from './budget.js';
 import { readSubscriptions, subscriptionCharges, upcomingSubscriptionCharges } from './subs.js';
+import { SOURCES, readSource, sourceCurrency, wanted, plan } from './links.js';
 
 export const store = createStore();
 
@@ -39,4 +40,20 @@ export function syncSubscriptions(t = today()) {
   const subs = subscriptions();
   if (!subs) return 0;
   return store.addSubCharges(subscriptionCharges(subs, store.state.subLink, t), t).length;
+}
+
+/**
+ * Brings every linked tool's costs and sales up to date (see links.js).
+ * A tool that uses another currency is left alone. Returns how many were added.
+ */
+export function syncLinks(t = today()) {
+  let added = 0;
+  for (const src of SOURCES) {
+    const link = store.state.links[src.id];
+    if (!link?.on) continue;
+    const data = readSource(src);
+    if (!data || sourceCurrency(src, data) !== store.state.settings.currency) continue;
+    added += store.applyLinkPlan(plan(src, store.state.txns, wanted(src, data, link, t), link), t);
+  }
+  return added;
 }

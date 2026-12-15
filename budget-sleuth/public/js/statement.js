@@ -305,7 +305,7 @@ export function learnCategories(txns) {
 export function isDuplicate(line, txns) {
   const key = merchantKey(line.desc);
   return txns.some(t => t.date === line.date && t.amount === line.amount && t.kind === line.kind
-    && (merchantKey(t.desc || t.note || '') === key || (t.desc && t.desc === line.desc) || !!t.subId));
+    && (merchantKey(t.desc || t.note || '') === key || (t.desc && t.desc === line.desc) || !!t.subId || !!t.linkSrc));
 }
 
 /** A small made-up statement for trying the import. */

@@ -1,5 +1,6 @@
 // Budget Sleuth: routing, the page shell and redraws.
-import { store, today, summary, syncSubscriptions } from './ctx.js';
+import { store, today, summary, syncSubscriptions, syncLinks } from './ctx.js';
+import { SOURCES } from './links.js';
 import * as V from './views.js';
 import { importDialog } from './import.js';
 import { settingsDialog } from './forms.js';
@@ -30,8 +31,10 @@ function build(r) {
 function postDue() {
   const added = store.postRecurring(today());
   const subs = syncSubscriptions(today());
+  const linked = syncLinks(today());
   const n = added.length + subs;
   if (n) toast(n === 1 ? `${added[0]?.note || 'A subscription charge'} was added` : `${n} recurring items and subscription charges were added`);
+  else if (linked) toast(linked === 1 ? 'A cost from your other tools was added' : `${linked} costs and sales from your other tools were added`);
 }
 
 let lastHash = null;
@@ -81,7 +84,8 @@ function render() {
 
 addEventListener('hashchange', render);
 // Subscription Tracker open in another tab: pick up its changes.
-addEventListener('storage', e => { if (e.key === 'subscription-tracker:v1') { postDue(); render(); } else if (e.key === 'meal-planner:v1') render(); });
+const LINKED_KEYS = new Set(['subscription-tracker:v1', ...SOURCES.map(src => src.key)]);
+addEventListener('storage', e => { if (LINKED_KEYS.has(e.key)) { postDue(); render(); } else if (e.key === 'meal-planner:v1') render(); });
 document.addEventListener('bs-render', render);
 store.subscribe(() => render());
 

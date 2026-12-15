@@ -1,0 +1,146 @@
+// Money from the other tools. They all live on the same site, so Budget
+// Sleuth can read what Vehicle Log, Home Maintenance Calendar, Gift Planner
+// and Marketplace Pricer save in this browser, using each tool's own code to
+// read it. When a link is on, each cost (or sale) there becomes a
+// transaction here, tagged with where it came from (linkSrc, linkId). Later
+// changes there (a new fill-up, a corrected price, a deleted entry) are
+// picked up the next time Budget Sleuth looks. Nothing is ever written back
+// to the other tools.
+import { normalizeState as normalizeVehicles } from '../../../vehicle-log/public/js/store.js';
+import { normalizeState as normalizeHome, costLog } from '../../../home-maintenance/public/js/store.js';
+import { normalizeState as normalizeGifts, PAID } from '../../../gift-planner/public/js/store.js';
+import { myCost } from '../../../gift-planner/public/js/spending.js';
+import { giftDate } from '../../../gift-planner/public/js/history.js';
+import { region } from '../../../gift-planner/public/js/shop.js';
+import { normalizeState as normalizeMarket } from '../../../marketplace-pricer/public/js/store.js';
+
+const r2 = n => Math.round(n * 100) / 100;
+
+/**
+ * The tools that can feed this budget. items(state, today) lists what each
+ * one would add: { id, date, amount, kind, note }, id unique within the tool.
+ */
+export const SOURCES = [
+  {
+    id: 'vehicle-log', name: 'Vehicle Log', key: 'vehicle-log:v1', url: '../../vehicle-log/public/',
+    normalize: normalizeVehicles, kind: 'expense', defaultCategory: 'transport', icon: 'car',
+    what: 'fill-ups and services', unit: ['cost', 'costs'],
+    blurb: 'Fuel and service costs for every car are added as spending on the day you logged them.',
+    count: s => s.vehicles.length,
+    items(s) {
+      const cars = new Map(s.vehicles.map(v => [v.id, v]));
+      const names = new Map(s.vehicles.flatMap(v => v.reminders.map(r => [r.id, r.name])));
+      return s.entries.filter(e => (e.kind === 'fuel' || e.kind === 'service') && e.cost > 0).map(e => {
+        const car = cars.get(e.vehicleId)?.name || 'Car';
+        const what = e.kind === 'fuel'
+          ? `Fuel${e.station ? ` at ${e.station}` : ''}`
+          : e.title || e.reminderIds.map(id => names.get(id)).filter(Boolean).join(', ') || 'Service';
+        return { id: e.id, date: e.date, amount: e.cost, kind: 'expense', note: `${car}: ${what}` };
+      });
+    },
+  },
+  {
+    id: 'home-maint', name: 'Home Maintenance Calendar', key: 'home-maint:v1', url: '../../home-maintenance/public/',
+    normalize: normalizeHome, kind: 'expense', defaultCategory: 'rent', icon: 'home',
+    what: 'job costs', unit: ['cost', 'costs'],
+    blurb: 'What you paid for each home job (the cost you add when you tick it off) is added as spending on the day you did it.',
+    count: s => s.tasks.length,
+    items(s) {
+      const out = [];
+      for (const { task, date, cost } of costLog(s)) {
+        if (!(cost > 0)) continue;
+        // History entries have no id of their own: the task, the day and which one that day.
+        let n = 0;
+        while (out.some(x => x.id === `${task.id}:${date}:${n}`)) n++;
+        out.push({ id: `${task.id}:${date}:${n}`, date, amount: cost, kind: 'expense', note: task.title });
+      }
+      return out;
+    },
+  },
+  {
+    id: 'gift-planner', name: 'Gift Planner', key: 'gift-planner:v1', url: '../../gift-planner/public/',
+    normalize: normalizeGifts, kind: 'expense', defaultCategory: 'gifts', icon: 'gift',
+    what: 'gifts bought', unit: ['gift', 'gifts'],
+    blurb: 'Each gift you mark ordered or bought (with a price) is added as spending: your share only, if others chipped in.',
+    count: s => s.people.length,
+    currency: s => region(s.settings.region).currency,
+    items(s, today) {
+      const people = new Map(s.people.map(p => [p.id, p.name]));
+      return s.gifts.filter(g => PAID.has(g.status) && myCost(g) > 0).map(g => {
+        // A gift for a coming occasion is counted from when it was last changed (bought), not the occasion.
+        let date = giftDate(s, g);
+        if (date > today) date = (g.updatedAt || g.createdAt || today).slice(0, 10);
+        if (date > today) date = today;
+        return { id: g.id, date, amount: myCost(g), kind: 'expense', note: `${g.title}${people.get(g.personId) ? ` for ${people.get(g.personId)}` : ''}` };
+      });
+    },
+  },
+  {
+    id: 'mkt-pricer', name: 'Marketplace Pricer', key: 'mkt-pricer:v1', url: '../../marketplace-pricer/public/',
+    normalize: normalizeMarket, kind: 'income', defaultCategory: 'other-income', icon: 'tag',
+    what: 'things sold', unit: ['sale', 'sales'],
+    blurb: 'Each thing you mark sold is added as income on the day it sold, after any fees.',
+    count: s => s.items.length,
+    items(s) {
+      return s.items.filter(i => i.status === 'sold' && i.soldDate && r2((i.soldPrice || 0) - (i.fees || 0)) > 0)
+        .map(i => ({ id: i.id, date: i.soldDate, amount: r2(i.soldPrice - (i.fees || 0)), kind: 'income', note: `Sold: ${i.name}` }));
+    },
+  },
+];
+
+export const sourceOf = id => SOURCES.find(s => s.id === id) || null;
+
+/** A tool's saved data in this browser (cleaned by its own code), or null if it has none. */
+export function readSource(src, storage = globalThis.localStorage) {
+  try {
+    const text = storage?.getItem(src.key);
+    return text ? src.normalize(JSON.parse(text)) : null;
+  } catch { return null; }
+}
+
+/** The currency a tool's amounts are in. */
+export const sourceCurrency = (src, state) => (src.currency ? src.currency(state) : state.settings?.currency || 'USD');
+
+/**
+ * What a link would add now: the tool's items from link.since up to today,
+ * minus the ones you deleted here.
+ */
+export function wanted(src, state, link, today) {
+  if (!state || !link?.on) return [];
+  const skip = new Set(link.skip);
+  return src.items(state, today).filter(x => x.date >= link.since && x.date <= today && !skip.has(x.id));
+}
+
+/**
+ * How to bring the budget's transactions from a tool in line with what the
+ * tool has now: { add: [txn], update: [{ id, patch }], remove: [id] }.
+ * A transaction you moved to another category keeps it.
+ */
+export function plan(src, txns, want, link) {
+  const have = new Map(txns.filter(t => t.linkSrc === src.id).map(t => [t.linkId, t]));
+  const add = [];
+  const update = [];
+  const seen = new Set();
+  for (const w of want) {
+    seen.add(w.id);
+    const t = have.get(w.id);
+    if (!t) {
+      add.push({ date: w.date, amount: w.amount, kind: w.kind, categoryId: link.categoryId, note: w.note, linkSrc: src.id, linkId: w.id });
+    } else if (t.date !== w.date || t.amount !== w.amount || t.note !== w.note || t.kind !== w.kind) {
+      update.push({ id: t.id, patch: { date: w.date, amount: w.amount, note: w.note, kind: w.kind } });
+    }
+  }
+  // Gone from the tool (deleted, or no longer bought or sold): take it off here too.
+  const remove = [...have.values()].filter(t => !seen.has(t.linkId)).map(t => t.id);
+  return { add, update, remove };
+}
+
+/** "This month", "This year" or "Everything" for a link's start date. */
+export const SINCE_CHOICES = [
+  { id: 'month', label: 'This month', date: today => `${today.slice(0, 7)}-01` },
+  { id: 'year', label: 'This year', date: today => `${today.slice(0, 4)}-01-01` },
+  { id: 'all', label: 'Everything', date: () => '2000-01-01' },
+];
+export function sinceChoice(since, today) {
+  return SINCE_CHOICES.find(c => c.date(today) === since)?.id || (since <= '2000-01-01' ? 'all' : 'month');
+}

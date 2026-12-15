@@ -604,3 +604,12 @@ dialog.dlg.wide { width: min(820px, calc(100vw - 24px)); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* The other tools' links on the Budgets page */
+.tool-links { list-style: none; margin: 10px 0 0; padding: 0; }
+.tool-link { padding: 12px 0; border-top: 1px solid var(--border); }
+.tool-link-head { display: flex; align-items: center; gap: 8px; }
+.tool-link-head .ico { vertical-align: -3px; }
+.tool-link .link-toggle { margin: 8px 0 4px; }
+.tool-link p { margin: 6px 0 0; }
+.tool-link .grid2 { margin-top: 4px; }
