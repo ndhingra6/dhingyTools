@@ -5,6 +5,7 @@ import { settingsDialog } from './forms.js';
 import { drawLights, startSnow } from './decor.js';
 import { h, toast, downloadFile } from './ui.js';
 import { todayISO } from './dates.js';
+import { initInstall } from './connect.js';
 
 const view = document.getElementById('view');
 const TAB_OF = { overview: 'overview', people: 'people', person: 'people', occasions: 'occasions', occasion: 'occasions', gifts: 'gifts', find: 'find' };
@@ -112,6 +113,7 @@ addEventListener('resize', () => {
   resizeTimer = setTimeout(() => { if (document.documentElement.dataset.decor !== 'off') drawLights(lightsHost); }, 150);
 });
 
+initInstall();
 applyDecor();
 render();
 document.documentElement.classList.add('ready');
