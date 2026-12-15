@@ -255,6 +255,36 @@ const Theme = (() => {
     setMode(m) { mode = m; set("dt-mode", m); apply(); }
   };
 })();
+
+/* =====================================================================
+   FONT PRESETS — the "Aa" buttons in the header. Choice is remembered
+   per browser. "css" (optional) loads a web font when it's picked.
+   ===================================================================== */
+const FONTS = {
+  default: { label: "Default", stack: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' },
+  rounded: { label: "Rounded (Nunito)", stack: '"Nunito", ui-rounded, "SF Pro Rounded", system-ui, sans-serif',
+             css: "https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" },
+  serif:   { label: "Serif (Lora)", stack: '"Lora", "Iowan Old Style", Georgia, serif',
+             css: "https://fonts.googleapis.com/css2?family=Lora:wght@400;500;600;700&display=swap" }
+};
+const Font = (() => {
+  let font = "default";
+  try { const f = localStorage.getItem("dt-font"); if (FONTS[f]) font = f; } catch {}
+  function apply() {
+    const f = FONTS[font];
+    document.documentElement.style.setProperty("--font", f.stack);
+    if (f.css && !document.getElementById("font-" + font)) {
+      const l = document.createElement("link");
+      l.id = "font-" + font; l.rel = "stylesheet"; l.href = f.css;
+      document.head.appendChild(l);
+    }
+  }
+  apply();
+  return {
+    get font() { return font; },
+    set(f) { if (!FONTS[f]) return; font = f; try { localStorage.setItem("dt-font", f); } catch {} apply(); }
+  };
+})();
 </script>
 <style>
 :root {
@@ -294,7 +324,7 @@ html, body { margin: 0; }
 body {
   background: var(--bg);
   color: var(--text);
-  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: 16px/1.5 var(--font, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
   min-height: 100vh;
 }
 header {
@@ -453,6 +483,43 @@ dialog::backdrop { background: rgba(10,20,15,.45); }
 .tb svg { width: 16px; height: 16px; }
 /* Narrow screens: icons only (the words stay for screen readers). */
 @media (max-width: 600px) { .page-opts .tb { font-size: 0; gap: 0; padding: 9px 12px; } .page-opts .tb svg { width: 19px; height: 19px; } }
+
+.fonts button { min-width: 40px; font-size: 1rem; line-height: 1.2; }
+.fonts button[data-font="rounded"] { font-family: "Nunito", ui-rounded, "SF Pro Rounded", system-ui, sans-serif; }
+.fonts button[data-font="serif"] { font-family: "Lora", "Iowan Old Style", Georgia, serif; }
+.fonts button[data-font="default"] { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+
+/* Icon color wheel */
+.tint {
+  display: none; position: absolute; top: 8px; right: 8px; z-index: 3;
+  width: 32px; height: 32px; padding: 0; border-radius: 50%; cursor: pointer;
+  border: 2px solid var(--surface); background: var(--tool); color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.25);
+}
+.tint svg { width: 16px; height: 16px; display: block; margin: auto; }
+.tint:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+.grid.editing .tint { display: block; }
+.cw {
+  position: fixed; z-index: 60; width: 248px; padding: 14px;
+  background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 16px;
+  box-shadow: 0 16px 40px rgba(0,0,0,.25);
+}
+.cw[hidden] { display: none; }
+.cw h2 { margin: 0 0 10px; font-size: .95rem; }
+.cw-wheel { position: relative; width: 200px; height: 200px; margin: 0 auto; touch-action: none; }
+.cw-wheel canvas { width: 200px; height: 200px; display: block; border-radius: 50%; cursor: crosshair; }
+.cw-wheel canvas:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.cw-dot {
+  position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%;
+  border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.4), 0 2px 6px rgba(0,0,0,.35); pointer-events: none;
+}
+.cw label { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; color: var(--muted); margin-top: 12px; }
+.cw-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.cw-prev { width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--border); flex: none; }
+.cw-row input {
+  flex: 1; min-width: 0; font: inherit; font-size: .95rem; padding: 6px 10px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--surface-2); color: var(--text); text-transform: uppercase;
+}
+.cw .actions { padding: 12px 0 0; }
 
 /* Resizing tiles */
 .editbar {
@@ -726,8 +793,9 @@ body.has-bg .widget { background: color-mix(in srgb, var(--surface) var(--tile-a
     <div class="modes" id="modes" role="group" aria-label="Light or dark">
       <button data-mode="auto">Auto</button><button data-mode="light">Light</button><button data-mode="dark">Dark</button>
     </div>
+    <div class="modes fonts" id="fonts" role="group" aria-label="Font"></div>
     <div class="modes page-opts" role="group" aria-label="Page options">
-      <button class="tb" id="resize-btn" aria-pressed="false" title="Make tiles bigger or smaller">
+      <button class="tb" id="resize-btn" aria-pressed="false" title="Make tiles bigger or smaller, or change icon colors">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>Resize tiles</button><button class="tb" id="bg-btn" title="Background photo slideshow">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>Background</button><button class="tb" id="bk-btn" title="Back up or restore every tool's data">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 17v3h16v-3"/></svg>Backup</button><button class="tb" id="cal-btn" title="All your tools' dates in one calendar file">
@@ -737,9 +805,9 @@ body.has-bg .widget { background: color-mix(in srgb, var(--surface) var(--tile-a
 </header>
 <main>
   <div class="editbar" id="editbar" hidden>
-    <p><strong>Resizing tiles.</strong> Drag the corner handle on a tile to make it wider or taller (or focus it and use the arrow keys). Sizes are saved in this browser.</p>
+    <p><strong>Customizing tiles.</strong> Drag the corner handle on a tile to make it wider or taller (or focus it and use the arrow keys). Press the paint drop at a tile's top right to change its icon color. Saved in this browser.</p>
     <label>Tile size <input type="range" class="range" id="tile-min" min="180" max="320" step="10"></label>
-    <button class="btn" id="reset-sizes">Reset</button>
+    <button class="btn" id="reset-sizes" title="Reset tile sizes and icon colors">Reset all</button>
     <button class="btn primary" id="done-resize">Done</button>
   </div>
   <div class="search-wrap">
@@ -897,6 +965,14 @@ body.has-bg .widget { background: color-mix(in srgb, var(--surface) var(--tile-a
   </div>
 </dialog>
 
+<div class="cw" id="cw" role="dialog" aria-labelledby="cw-title" hidden>
+  <h2 id="cw-title">Icon color</h2>
+  <div class="cw-wheel"><canvas id="cw-canvas" width="400" height="400" tabindex="0" aria-label="Color wheel. Left and right arrows change the hue, up and down change how strong the color is."></canvas><span class="cw-dot" id="cw-dot"></span></div>
+  <label>Brightness <input type="range" class="range" id="cw-v" min="15" max="100"></label>
+  <div class="cw-row"><span class="cw-prev" id="cw-prev"></span><input id="cw-hex" maxlength="7" spellcheck="false" aria-label="Color code"></div>
+  <div class="actions"><button class="btn" id="cw-reset">Default</button><button class="btn primary" id="cw-done">Done</button></div>
+</div>
+
 <div class="menu" id="menu" role="menu" hidden>
   <button role="menuitem" id="menu-open">Open</button>
   <button role="menuitem" id="menu-dl">Download</button>
@@ -932,7 +1008,8 @@ body.has-bg .widget { background: color-mix(in srgb, var(--surface) var(--tile-a
   function showInfo(t) {
     const dIcon = document.getElementById("dlg-icon");
     setIcon(dIcon, t.icon);
-    if (t.color) dIcon.style.setProperty("--tool", t.color); else dIcon.style.removeProperty("--tool");
+    const tc = toolColor(t);
+    if (tc) dIcon.style.setProperty("--tool", tc); else dIcon.style.removeProperty("--tool");
     document.getElementById("dlg-title").textContent = t.name;
     document.getElementById("dlg-desc").textContent = t.description || "TBD";
     document.getElementById("dlg-cost").textContent = t.cost || "TBD";
@@ -984,6 +1061,136 @@ body.has-bg .widget { background: color-mix(in srgb, var(--surface) var(--tile-a
   }
   modes.querySelectorAll("button").forEach(b => b.onclick = () => { Theme.setMode(b.dataset.mode); syncPicker(); });
   syncPicker();
+
+  // ---- Font presets ----
+  const fontsEl = document.getElementById("fonts");
+  const syncFonts = () => fontsEl.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.font === Font.font));
+  for (const [key, f] of Object.entries(FONTS)) {
+    const b = el("button", { "data-font": key, title: "Font: " + f.label, "aria-label": "Font: " + f.label }, "Aa");
+    b.onclick = () => { Font.set(key); syncFonts(); };
+    fontsEl.appendChild(b);
+  }
+  syncFonts();
+
+  // ---- Icon colors (saved per browser in "dt-icon-colors", so Backup includes them) ----
+  const COLOR_KEY = "dt-icon-colors";
+  let iconColors = {};
+  try { iconColors = JSON.parse(localStorage.getItem(COLOR_KEY)) || {}; } catch {}
+  const saveColors = () => { try { localStorage.setItem(COLOR_KEY, JSON.stringify(iconColors)); } catch {} };
+  const isHex = c => /^#[0-9a-f]{6}$/i.test(c || "");
+  const toolColor = t => isHex(iconColors[t.name]) ? iconColors[t.name] : t.color;
+  const paintCard = card => {
+    const t = TOOLS.find(x => x.name === card.dataset.name), c = t && toolColor(t);
+    if (c) card.style.setProperty("--tool", c); else card.style.removeProperty("--tool");
+  };
+
+  const hsvToHex = (h, s, v) => {
+    const f = n => { const k = (n + h / 60) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); };
+    return "#" + [f(5), f(3), f(1)].map(x => Math.round(x * 255).toString(16).padStart(2, "0")).join("");
+  };
+  const hexToHsv = hex => {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+    const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+    let h = 0;
+    if (d) h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return { h: (h * 60 + 360) % 360, s: max ? d / max : 0, v: max };
+  };
+
+  const cw = document.getElementById("cw"), cwCanvas = document.getElementById("cw-canvas");
+  const cwDot = document.getElementById("cw-dot"), cwV = document.getElementById("cw-v");
+  const cwHex = document.getElementById("cw-hex"), cwPrev = document.getElementById("cw-prev");
+  let cwCard = null, cwHsv = { h: 0, s: 1, v: 1 }, drawnV = -1;
+  function drawWheel() {
+    if (drawnV === cwHsv.v) return;
+    drawnV = cwHsv.v;
+    const ctx = cwCanvas.getContext("2d"), N = cwCanvas.width, R = N / 2;
+    const img = ctx.createImageData(N, N), d = img.data;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const dx = x - R + .5, dy = y - R + .5, r = Math.hypot(dx, dy), i = (y * N + x) * 4;
+      if (r > R) continue;
+      const hex = hsvToHex((Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360, r / R, drawnV);
+      d[i] = parseInt(hex.slice(1, 3), 16); d[i + 1] = parseInt(hex.slice(3, 5), 16); d[i + 2] = parseInt(hex.slice(5, 7), 16);
+      d[i + 3] = r > R - 1 ? Math.round((R - r) * 255) : 255;
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+  function syncWheel(fromHex) {
+    drawWheel();
+    const a = cwHsv.h * Math.PI / 180, rr = cwHsv.s * 100;
+    cwDot.style.left = (100 + Math.cos(a) * rr) + "px";
+    cwDot.style.top = (100 + Math.sin(a) * rr) + "px";
+    const hex = hsvToHex(cwHsv.h, cwHsv.s, cwHsv.v);
+    cwDot.style.background = cwPrev.style.background = hex;
+    cwV.value = Math.round(cwHsv.v * 100);
+    if (!fromHex) cwHex.value = hex.toUpperCase();
+    return hex;
+  }
+  function setCardColor(hex) {
+    if (!cwCard) return;
+    iconColors[cwCard.dataset.name] = hex;
+    paintCard(cwCard);
+  }
+  function openWheel(card, btn) {
+    cwCard = card;
+    const t = TOOLS.find(x => x.name === card.dataset.name);
+    document.getElementById("cw-title").textContent = `${t.name} icon color`;
+    const start = toolColor(t) || getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+    cwHsv = isHex(start) ? hexToHsv(start) : { h: 160, s: .5, v: .5 };
+    syncWheel();
+    cw.hidden = false;
+    const r = btn.getBoundingClientRect(), w = cw.offsetWidth, h = cw.offsetHeight, pad = 8;
+    cw.style.left = Math.max(pad, Math.min(r.right - w, innerWidth - w - pad)) + "px";
+    cw.style.top = (r.bottom + 8 + h < innerHeight ? r.bottom + 8 : Math.max(pad, r.top - h - 8)) + "px";
+    cwCanvas.focus({ preventScroll: true });
+  }
+  function closeWheel(refocus) {
+    if (cw.hidden) return;
+    cw.hidden = true; saveColors();
+    const btn = cwCard && cwCard.querySelector(".tint");
+    cwCard = null;
+    if (refocus && btn) btn.focus();
+  }
+  const pickAt = e => {
+    const r = cwCanvas.getBoundingClientRect(), R = r.width / 2;
+    const dx = e.clientX - r.left - R, dy = e.clientY - r.top - R;
+    cwHsv.h = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360;
+    cwHsv.s = Math.min(1, Math.hypot(dx, dy) / R);
+    setCardColor(syncWheel());
+  };
+  cwCanvas.addEventListener("pointerdown", e => { cwCanvas.setPointerCapture(e.pointerId); pickAt(e); });
+  cwCanvas.addEventListener("pointermove", e => { if (cwCanvas.hasPointerCapture(e.pointerId)) pickAt(e); });
+  cwCanvas.addEventListener("keydown", e => {
+    const step = e.shiftKey ? 15 : 5;
+    if (e.key === "ArrowLeft") cwHsv.h = (cwHsv.h - step + 360) % 360;
+    else if (e.key === "ArrowRight") cwHsv.h = (cwHsv.h + step) % 360;
+    else if (e.key === "ArrowUp") cwHsv.s = Math.min(1, cwHsv.s + step / 100);
+    else if (e.key === "ArrowDown") cwHsv.s = Math.max(0, cwHsv.s - step / 100);
+    else return;
+    e.preventDefault(); setCardColor(syncWheel());
+  });
+  cwV.oninput = () => { cwHsv.v = cwV.value / 100; setCardColor(syncWheel()); };
+  cwHex.oninput = () => {
+    let v = cwHex.value.trim(); if (!v.startsWith("#")) v = "#" + v;
+    if (isHex(v)) { cwHsv = hexToHsv(v); syncWheel(true); setCardColor(v.toLowerCase()); }
+  };
+  document.getElementById("cw-reset").onclick = () => {
+    if (!cwCard) return;
+    delete iconColors[cwCard.dataset.name]; paintCard(cwCard);
+    const t = TOOLS.find(x => x.name === cwCard.dataset.name);
+    if (isHex(t.color)) { cwHsv = hexToHsv(t.color); syncWheel(); }
+    saveColors();
+  };
+  document.getElementById("cw-done").onclick = () => closeWheel(true);
+  document.addEventListener("pointerdown", e => {
+    if (!cw.hidden && !cw.contains(e.target) && !e.target.closest(".tint")) closeWheel(false);
+  }, true);
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !cw.hidden) closeWheel(true); });
+  function addTintButton(card) {
+    const b = el("button", { class: "tint", type: "button", title: "Change icon color", "aria-label": `Change ${card.dataset.name} icon color` });
+    b.innerHTML = '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1.5S3.5 6.6 3.5 9.6a4.5 4.5 0 0 0 9 0C12.5 6.6 8 1.5 8 1.5z"/></svg>';
+    b.onclick = () => (cwCard === card && !cw.hidden) ? closeWheel(false) : openWheel(card, b);
+    card.append(b);
+  }
 
   // ---- Tile sizes (saved per browser) ----
   // layout.sizes maps a tool name to [columns wide, rows tall], each 1–3.
@@ -1072,9 +1279,10 @@ body.has-bg .widget { background: color-mix(in srgb, var(--surface) var(--tile-a
     if (on) tileMin.value = layout.base;
   }
   resizeBtn.onclick = () => setEditing(!grid.classList.contains("editing"));
-  document.getElementById("done-resize").onclick = () => { setEditing(false); resizeBtn.focus(); };
+  document.getElementById("done-resize").onclick = () => { setEditing(false); closeWheel(false); resizeBtn.focus(); };
   document.getElementById("reset-sizes").onclick = () => {
     layout.sizes = {}; layout.base = 220; tileMin.value = 220; applySizes(); saveLayout();
+    iconColors = {}; saveColors(); grid.querySelectorAll(".card").forEach(paintCard);
   };
   tileMin.oninput = () => { layout.base = Number(tileMin.value); applySizes(); };
   tileMin.onchange = saveLayout;
@@ -1087,7 +1295,8 @@ body.has-bg .widget { background: color-mix(in srgb, var(--surface) var(--tile-a
   // ---- Cards ----
   TOOLS.forEach(t => {
     const card = el("article", { class: "card" + (t.downloadUrl ? " has-dl" : "") });
-    if (t.color) card.style.setProperty("--tool", t.color);
+    card.dataset.name = t.name;
+    paintCard(card);
     const tile = t.url
       ? el("a", { class: "tile", href: t.url, target: "_blank", rel: "noopener" })
       : el("div", { class: "tile soon", title: "Coming soon" });
@@ -1103,6 +1312,7 @@ body.has-bg .widget { background: color-mix(in srgb, var(--surface) var(--tile-a
     card.append(tile, actions);
     card.dataset.name = t.name;
     addResizeHandle(card, t.name);
+    addTintButton(card);
 
     if (t.downloadUrl) {
       card.addEventListener("contextmenu", e => { e.preventDefault(); showMenu(t, e.clientX, e.clientY); });

@@ -52,6 +52,10 @@ The search box at the top of the home page (press **/** to jump to it) finds thi
 ## One backup for every tool
 **Backup** (top right) lists what each tool has saved in this browser and downloads it all as one file (`dhingytools-backup-YYYY-MM-DD.json`). Open that file in the same dialog, on any device, to restore it: you see what's in it first and tick which tools to restore, and a copy of what's there now is downloaded first. Restoring a tool replaces what that browser has saved for it; tools you don't tick are left alone. The Gift Planner API key and the Home Maintenance GitHub token are never put in a backup, and uploaded background photos aren't included. The code is in `hub/js/backup.js` (tested with `cd hub && npm test`). When a new tool is added, add its storage prefix to `APPS` there.
 
+## Icon colors and fonts
+- In **Resize tiles** mode each tile has a paint-drop button: it opens a color wheel (with a brightness slider and a color code box) to recolor that tool's icon and glow. **Default** puts the tool's own color back, and **Reset all** resets every tile. Saved in the browser (`dt-icon-colors`, included in Backup).
+- The **Aa** buttons in the header switch the page font: Default (the system font), Rounded (Nunito) or Serif (Lora). The last two load from Google Fonts only when picked. Add more in `FONTS` in `index.html`.
+
 ## Turning on GitHub Pages
 Settings > Pages > Build and deployment > Source: **Deploy from a branch** > Branch: **main**, folder **/ (root)** > Save.
 The site is then at https://ndhingra6.github.io/dhingyTools/
