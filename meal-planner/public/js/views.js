@@ -1,11 +1,12 @@
 // The three pages: the week plan, the shopping list and the recipe book.
-import { store, today, thisWeek, shownWeek, showWeek, go } from './ctx.js';
+import { store, today, thisWeek, shownWeek, showWeek, go, money } from './ctx.js';
+import { mealsCost, recipeCost, itemCost } from './cost.js';
 import { h, icon, button, linkButton, plural, toast, downloadFile } from './ui.js';
 import { SLOTS } from './store.js';
 import { addDays, weekDays, weekLabel, dayName, dayShort, dayNum, shortDate } from './dates.js';
 import { buildList, groupByAisle, listAsText } from './grocery.js';
 import { DEFAULT_AISLES } from './ingredients.js';
-import { pickMealDialog, mealDialog, recipeDialog, recipeView, itemDialog } from './forms.js';
+import { pickMealDialog, mealDialog, recipeDialog, recipeView, itemDialog, fillDialog, importDialog, pricesDialog } from './forms.js';
 
 const S = () => store.state.settings;
 export const aisles = () => S().aisleOrder.map(id => DEFAULT_AISLES.find(a => a.id === id)).filter(Boolean);
@@ -29,6 +30,16 @@ function weekNav(start, label) {
 
 // ---------- Week ----------
 
+/** Ingredients of these meals that have no usable price. */
+function missingKeys(meals) {
+  const keys = new Set();
+  for (const m of meals) {
+    const r = m.recipeId && store.recipe(m.recipeId);
+    if (r) for (const x of recipeCost(r, store.state.prices, m.servings).missing) keys.add(x.key);
+  }
+  return [...keys];
+}
+
 function mealChip(meal, date) {
   const r = meal.recipeId ? store.recipe(meal.recipeId) : null;
   const scaled = r && meal.servings && meal.servings !== r.servings;
@@ -41,14 +52,15 @@ function mealChip(meal, date) {
   scaled ? h('span', { class: 'meal-serv', title: `Planned for ${meal.servings} (the recipe makes ${r.servings})` }, `for ${meal.servings}`) : null);
 }
 
-function dayCard(date, slots) {
+function dayCard(date, slots, cost) {
   const meals = store.mealsOn(date);
   const isToday = date === today();
   return h('section', { class: `day card${isToday ? ' today' : ''}`, 'aria-label': `${dayName(date)} ${shortDate(date)}` },
     h('header', { class: 'day-head' },
       h('span', { class: 'day-name' }, h('span', { class: 'long' }, dayName(date)), h('span', { class: 'short' }, dayShort(date))),
       h('span', { class: 'day-num' }, dayNum(date)),
-      isToday ? h('span', { class: 'today-tag' }, 'Today') : null),
+      isToday ? h('span', { class: 'today-tag' }, 'Today') : null,
+      cost ? h('span', { class: 'day-cost num', title: 'Estimated cost of this day’s meals' }, money(cost, { round: cost >= 10 })) : null),
     slots.map(slot => {
       const list = meals.filter(m => m.slot === slot.id);
       return h('div', { class: 'slot' },
@@ -69,15 +81,22 @@ export function week() {
   const toBuy = list.groups.reduce((n, g) => n + g.items.filter(i => !i.checked).length, 0);
   const recipesUsed = new Set(meals.filter(m => m.recipeId).map(m => m.recipeId)).size;
   const lastWeekCount = store.mealsInWeek(addDays(start, -7)).length;
+  const cost = mealsCost(meals, store.state.recipes, store.state.prices);
+  const costText = cost.total > 0
+    ? h('span', null, ' About ', h('strong', null, money(cost.total)), ` for the week, ${money(cost.total / cost.meals)} a meal`,
+      cost.costed < cost.meals ? h('span', null, ' (', h('button', { type: 'button', class: 'linkish', onclick: () => pricesDialog({ only: missingKeys(meals), title: 'Prices this week needs' }) }, 'some ingredients have no price'), ')') : null, '.')
+    : null;
+  const canFill = weekDays(start).some(d => d >= today() && slots.some(sl => sl.id === 'dinner') && !store.mealsOn(d).some(m => m.slot === 'dinner'));
 
   return h('div', { class: 'stack' },
     h('div', { class: 'page-head' },
       h('div', null, h('h1', null, 'Meal plan'), h('p', { class: 'muted' }, meals.length
-        ? `${plural(meals.length, 'meal')} planned from ${plural(recipesUsed, 'recipe')}.`
+        ? [`${plural(meals.length, 'meal')} planned from ${plural(recipesUsed, 'recipe')}.`, costText]
         : 'Tap + on any day to add a recipe or a note like “Leftovers”.')),
       weekNav(start)),
     h('div', { class: 'week-bar' },
       h('a', { class: 'btn primary', href: '#/list' }, icon('cart'), h('span', null, toBuy ? `Shopping list · ${plural(toBuy, 'item')}` : 'Shopping list')),
+      button(canFill ? 'Fill empty dinners' : 'Fill empty meals', { kind: 'small soft', ico: 'sparkle', title: 'Pick recipes for days with nothing planned', onclick: () => fillDialog(start) }),
       h('span', { class: 'spacer' }),
       lastWeekCount ? button('Copy last week', { kind: 'small ghost', ico: 'copy', title: 'Add last week’s meals to this week', onclick: () => {
         const n = store.copyWeek(addDays(start, -7), start);
@@ -87,7 +106,7 @@ export function week() {
         const undo = store.clearWeek(start);
         toast('Week cleared', { action: 'Undo', onAction: () => store.undoClearWeek(undo) });
       } }) : null),
-    h('div', { class: `days slots-${slots.length}` }, weekDays(start).map(d => dayCard(d, slots))));
+    h('div', { class: `days slots-${slots.length}` }, weekDays(start).map(d => dayCard(d, slots, cost.byDate[d]))));
 }
 
 // ---------- Shopping list ----------
@@ -102,6 +121,7 @@ function itemRow(it, start) {
       h('span', { class: 'item-name' }, it.name, it.amount ? h('span', { class: 'item-amt' }, it.amount) : null,
         it.needed ? h('span', { class: 'item-need', title: 'What the recipes use, rounded up to what you can buy' }, `uses ${it.needed}`) : null),
       usesText ? h('span', { class: 'item-uses' }, usesText) : null),
+    it.cost != null ? h('span', { class: 'item-cost num muted' }, money(it.cost)) : null,
     h('button', { type: 'button', class: 'icon-btn sm', 'aria-label': `More for ${it.name}`, title: 'Change aisle, already have it, remove', onclick: () => itemDialog(it, start) }, icon('more')));
 }
 
@@ -110,6 +130,10 @@ export function shoppingList() {
   const meals = store.mealsInWeek(start);
   const { items, groups, pantry } = weekList(start);
   const listed = groups.flatMap(g => g.items);
+  for (const it of listed) it.cost = itemCost(it, store.state.prices);
+  const priced = listed.filter(i => i.cost != null);
+  const listTotal = priced.reduce((t, i) => t + i.cost, 0);
+  const leftTotal = priced.filter(i => !i.checked).reduce((t, i) => t + i.cost, 0);
   const done = listed.filter(i => i.checked).length;
   const title = `Shopping list · ${weekLabel(start)}`;
 
@@ -148,13 +172,17 @@ export function shoppingList() {
   return h('div', { class: 'stack' }, head,
     h('div', { class: 'list-bar card' },
       h('div', { class: 'progress-wrap' },
-        h('div', { class: 'progress-text' }, h('strong', { class: 'num' }, `${done} of ${listed.length}`), h('span', { class: 'muted' }, ' in the basket')),
+        h('div', { class: 'progress-text' }, h('strong', { class: 'num' }, `${done} of ${listed.length}`), h('span', { class: 'muted' }, ' in the basket'),
+          listTotal > 0 ? h('span', { class: 'list-total' }, ' · about ', h('strong', { class: 'num' }, money(listTotal)),
+            done && leftTotal < listTotal ? h('span', { class: 'muted' }, ` (${money(leftTotal)} left)`) : null,
+            priced.length < listed.length ? h('span', { class: 'muted small' }, `, ${listed.length - priced.length} without a price`) : null) : null),
         h('div', { class: 'progress', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': listed.length, 'aria-valuenow': done, 'aria-label': 'Items in the basket' },
           h('span', { style: { width: `${listed.length ? (done / listed.length) * 100 : 0}%` } }))),
       h('div', { class: 'row-actions' },
         button('Copy', { kind: 'small', ico: 'copy', onclick: copy, title: 'Copy the list as text' }),
         share ? button('Share', { kind: 'small', ico: 'share', onclick: share }) : null,
         button('Print', { kind: 'small', ico: 'print', onclick: () => print() }),
+        button('Prices', { kind: 'small', ico: 'tag', onclick: () => pricesDialog({ only: listed.map(i => i.key), title: 'Prices for this list' }) }),
         done ? button('Untick all', { kind: 'small ghost', ico: 'undo', onclick: () => {
           const old = store.clearChecked(start);
           toast('Unticked everything', { action: 'Undo', onAction: () => store.restoreChecked(start, old) });
@@ -189,6 +217,8 @@ function recipeCard(r) {
       h('button', { type: 'button', class: `fav${r.favorite ? ' on' : ''}`, 'aria-pressed': String(r.favorite), 'aria-label': r.favorite ? 'Remove from favourites' : 'Add to favourites', title: 'Favourite', onclick: () => store.toggleFavorite(r.id) }, icon('star'))),
     h('h3', { class: 'recipe-name' }, r.name),
     h('p', { class: 'recipe-meta muted small' }, [r.minutes ? `${r.minutes} min` : null, `serves ${r.servings}`, plural(n, 'ingredient')].filter(Boolean).join(' · ')),
+    (c => (c.priced ? h('p', { class: 'recipe-cost small', title: c.missing.length ? `Not counted: ${c.missing.map(m => m.name).join(', ')}` : 'Estimated from your prices' },
+      icon('tag'), `${money(c.perServing)} a serving${c.missing.length ? '+' : ''}`) : null))(recipeCost(r, store.state.prices)),
     r.tags.length ? h('div', { class: 'tags' }, r.tags.map(t => h('span', { class: 'tag' }, t))) : null,
     h('div', { class: 'recipe-acts' },
       button('Add to plan', { kind: 'small soft', ico: 'calendarPlus', onclick: () => mealDialog(null, null, { recipeId: r.id }) })));
@@ -210,7 +240,9 @@ export function recipes() {
   return h('div', { class: 'stack' },
     h('div', { class: 'page-head' },
       h('div', null, h('h1', null, 'Recipes'), h('p', { class: 'muted' }, `${plural(all.length, 'recipe')}. Ingredients go in one per line, and the shopping list reads the amounts.`)),
-      h('div', { class: 'row-actions' }, search, button('Add recipe', { kind: 'primary', ico: 'plus', onclick: () => recipeDialog() }))),
+      h('div', { class: 'row-actions' }, search,
+        button('From a link', { ico: 'link', onclick: () => importDialog() }),
+        button('Add recipe', { kind: 'primary', ico: 'plus', onclick: () => recipeDialog() }))),
     tags.length || all.some(r => r.favorite) ? h('div', { class: 'chips', role: 'group', 'aria-label': 'Filter by tag' },
       all.some(r => r.favorite) ? chip('★', '★ Favourites') : null, tags.map(t => chip(t, t))) : null,
     shown.length ? h('ul', { class: 'recipes' }, shown.map(recipeCard))
