@@ -81,6 +81,12 @@ test('shopping-list marks, extras, aisles and staples', () => {
   s.setHave(w, 'onion', true);
   assert.equal(s.marks(w).have.onion, true);
   assert.equal(s.marks(w).checked.onion, undefined);
+  s.setNeed(w, 'onion', true); // buy it even though Pantry & Freezer has it
+  assert.equal(s.marks(w).need.onion, true);
+  assert.equal(s.marks(w).have.onion, undefined);
+  s.setHave(w, 'onion', true);
+  assert.equal(s.marks(w).need.onion, undefined);
+  assert.equal(s.state.settings.usePantry, true);
   const x = s.addExtra(w, 'paper towels');
   assert.equal(s.marks(w).extras.length, 1);
   s.removeExtras(w, [x.id]);

@@ -42,6 +42,7 @@ export function defaultSettings() {
     staples: ['salt', 'black pepper', 'water'],
     currency: 'USD',
     showOccasions: true, // birthdays and occasions from Gift Planner on the week
+    usePantry: true, // leave what's in Pantry & Freezer off the shopping list
   };
 }
 
@@ -105,6 +106,7 @@ export function normalizeSettings(raw) {
     aisleFor,
     currency: CURRENCIES[raw?.currency] ? raw.currency : d.currency,
     showOccasions: typeof raw?.showOccasions === 'boolean' ? raw.showOccasions : d.showOccasions,
+    usePantry: typeof raw?.usePantry === 'boolean' ? raw.usePantry : d.usePantry,
     staples: Array.isArray(raw?.staples) ? [...new Set(raw.staples.map(s => str(s, 60).toLowerCase()).filter(Boolean))].slice(0, 60) : d.staples,
   };
 }
@@ -118,6 +120,7 @@ function normalizeMarks(raw) {
   return {
     checked: flags(raw?.checked),
     have: flags(raw?.have),
+    need: flags(raw?.need), // buy it even though Pantry & Freezer says you have it
     extras: (Array.isArray(raw?.extras) ? raw.extras : []).map(x => ({ id: str(x?.id, 80) || uid(), text: str(x?.text, 120) })).filter(x => x.text).slice(0, MAX_EXTRAS),
   };
 }
@@ -280,7 +283,9 @@ export function createStore(storage = globalThis.localStorage) {
     marks: week => state.lists[week] || normalizeMarks(),
     toggleChecked(week, key) { commit(s => { const m = marks(s, week); if (m.checked[key]) delete m.checked[key]; else m.checked[key] = true; }); },
     /** "I already have this": moves it out of the list (or back). */
-    setHave(week, key, have) { commit(s => { const m = marks(s, week); if (have) m.have[key] = true; else delete m.have[key]; delete m.checked[key]; }); },
+    setHave(week, key, have) { commit(s => { const m = marks(s, week); if (have) { m.have[key] = true; delete m.need[key]; } else delete m.have[key]; delete m.checked[key]; }); },
+    /** "Buy it anyway": puts something Pantry & Freezer says you have back on the list (or takes it off again). */
+    setNeed(week, key, need) { commit(s => { const m = marks(s, week); if (need) { m.need[key] = true; delete m.have[key]; } else delete m.need[key]; }); },
     addExtra(week, line) {
       const t = str(line, 120);
       if (!t) return null;

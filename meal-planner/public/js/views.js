@@ -11,10 +11,15 @@ import { pickMealDialog, mealDialog, recipeDialog, recipeView, itemDialog, fillD
 const S = () => store.state.settings;
 export const aisles = () => S().aisleOrder.map(id => DEFAULT_AISLES.find(a => a.id === id)).filter(Boolean);
 
+// What's in Pantry & Freezer, once app.js has loaded pantry.js (null until then, or if it can't load).
+let pantryMod = null;
+export const setPantry = m => { pantryMod = m; };
+
 /** The shopping list for the week starting `start`. */
 export function weekList(start) {
   const marks = store.marks(start);
-  const items = buildList({ recipes: store.state.recipes, meals: store.mealsInWeek(start), extras: marks.extras, settings: S(), marks });
+  const onHand = pantryMod ? pantryMod.onHandFor(S()) : null;
+  const items = buildList({ recipes: store.state.recipes, meals: store.mealsInWeek(start), extras: marks.extras, settings: S(), marks, onHand });
   return { items, ...groupByAisle(items, aisles()) };
 }
 
@@ -136,7 +141,8 @@ function itemRow(it, start) {
     h('label', { for: id, class: 'item-main' },
       h('span', { class: 'item-name' }, it.name, it.amount ? h('span', { class: 'item-amt' }, it.amount) : null,
         it.needed ? h('span', { class: 'item-need', title: 'What the recipes use, rounded up to what you can buy' }, `uses ${it.needed}`) : null),
-      usesText ? h('span', { class: 'item-uses' }, usesText) : null),
+      usesText ? h('span', { class: 'item-uses' }, usesText) : null,
+      it.inPantry && (it.pantryShort || it.pantryCheck || it.need) ? h('span', { class: 'item-uses' }, it.pantryShort ? `Plus what you have: ${it.inPantry}` : it.pantryCheck ? `You have ${it.inPantry}: check it’s enough` : `You have ${it.inPantry}, but it’s on the list`) : null),
     it.cost != null ? h('span', { class: 'item-cost num muted' }, money(it.cost)) : null,
     h('button', { type: 'button', class: 'icon-btn sm', 'aria-label': `More for ${it.name}`, title: 'Change aisle, already have it, remove', onclick: () => itemDialog(it, start) }, icon('more')));
 }
@@ -211,12 +217,17 @@ export function shoppingList() {
       h('ul', { class: 'items' }, g.items.map(it => itemRow(it, start)))))),
     pantry.length ? h('details', { class: 'pantry card no-print' },
       h('summary', null, icon('pantry'), `Probably in your cupboard (${pantry.length})`),
-      h('p', { class: 'muted small' }, 'Staples and things you said you have. Tap one to put it back on the list.'),
+      h('p', { class: 'muted small' }, pantry.some(it => it.fromPantry)
+        ? ['Staples, things you said you have, and what ', h('a', { href: pantryMod?.PANTRY_URL || '../../pantry/public/' }, 'Pantry & Freezer'), ' says is on hand. Tap one to put it back on the list.']
+        : 'Staples and things you said you have. Tap one to put it back on the list.'),
       h('ul', { class: 'pantry-list' }, pantry.map(it => h('li', null,
-        h('button', { type: 'button', class: 'pantry-item', onclick: () => {
-          if (it.have) store.setHave(start, it.key, false); else store.toggleStaple(it.key, false);
+        h('button', { type: 'button', class: 'pantry-item', title: it.fromPantry && !store.marks(start).have[it.key] ? `You have ${it.inPantry}` : null, onclick: () => {
+          if (store.marks(start).have[it.key]) store.setHave(start, it.key, false);
+          else if (it.fromPantry) store.setNeed(start, it.key, true);
+          else store.toggleStaple(it.key, false);
           toast(`${it.name} is back on the list`);
-        } }, icon('plus'), h('span', null, it.name), it.amount ? h('span', { class: 'muted' }, it.amount) : null))))) : null);
+        } }, icon('plus'), h('span', null, it.name),
+        it.fromPantry && !store.marks(start).have[it.key] ? h('span', { class: 'muted' }, `have ${it.inPantry}`) : it.amount ? h('span', { class: 'muted' }, it.amount) : null))))) : null);
 }
 
 // ---------- Recipes ----------
