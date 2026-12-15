@@ -7,6 +7,7 @@ import { isISODate, fmtDate, monthKey } from './dates.js';
 import { dueDate, shiftMonth } from './budget.js';
 import { PALETTES, getPref, setPref } from './theme.js';
 import { toCSV } from './files.js';
+import { sourceOf } from './links.js';
 
 const settings = () => store.state.settings;
 const ordinal = n => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
@@ -69,6 +70,7 @@ export function txnDialog(existing = null, defaults = {}) {
       field('Note', h('input', { type: 'text', name: 'note', value: x.note, maxlength: 120, placeholder: 'What was it for?' }),
         x.desc && x.desc !== x.note ? `Statement: ${x.desc}` : null),
       x.recurringId ? h('p', { class: 'muted small pad-x' }, icon('repeat'), ' Added by a recurring item. Changing it here changes only this one.') : null,
+      x.linkSrc ? h('p', { class: 'muted small pad-x' }, icon('sparkle'), ` Added from ${sourceOf(x.linkSrc)?.name || 'another tool'}. Change the amount, date or note there; here you can change the category. Deleting it here stops it being added again.`) : null,
       h('div', { class: 'dlg-actions' },
         existing ? button('Delete', { kind: 'ghost danger-text', ico: 'trash', onclick: () => {
           const undo = store.removeTxn(x.id);
