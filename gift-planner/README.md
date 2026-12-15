@@ -8,6 +8,9 @@ Plan gifts for everyone on your list, all year round. It's a static web app with
 - **Status:** each gift moves through Idea → Ordered → Bought → Wrapped → Given. Use the board (drag and drop) or the button on each gift. Each occasion shows who still needs a gift, what's on its way, what's wrapped and how much you've spent against the budget. Bought something in a shop? Pick Bought in the gift's editor to skip Ordered.
 - **Order-by dates:** an idea for an occasion shows the date to order it by: the occasion's date minus the days it takes to arrive (7 by default; change it in Settings, or on any gift). When you mark a gift ordered, add its expected arrival date. The Overview's **Order and delivery** panel lists ideas to order within the week and orders that will arrive after the occasion, on the day itself, or are overdue.
 - **Find gifts:** turns each person's interests into gift ideas with typical prices and a budget-fit label. Every idea opens an Amazon or Google Shopping search with your budget as the price limit. Optional **live search** (below) brings back real products with prices and links.
+- **Calendar reminders:** **Add to calendar** (on Occasions, or in Settings) downloads one `.ics` file with your upcoming occasions, every birthday (repeating yearly) and the order-by date for each idea, with reminders. Open it on an iPhone or Mac to add it to Apple Calendar, or import it in Google Calendar on a computer (Settings → Import & export). It's a snapshot, so download it again after adding new plans.
+- **Install on your phone:** Gift Planner is a Progressive Web App. Add it to your home screen (Safari: Share → Add to Home Screen; Android Chrome: menu → Install app) and it opens full screen and works offline. On iPhone the installed app has its own storage, so move your list in with a backup file.
+- **Friend Atlas:** Friend Atlas runs on the same site, so in the same browser Gift Planner can read its list (Friend Atlas's local mode, `friend-atlas:friends:v1`). **Import from Friend Atlas** (on People, or in Settings) adds friends as people, linking anyone with the same name instead of adding them twice. Tick **I need to post this** on a gift and it shows the friend's address with a Copy button. Gift Planner only reads Friend Atlas, never changes it, and keeps a copy of each linked address so it still shows on another device.
 - **Looks:** a festive theme with soft string lights, light snow and a little greenery, in four colour schemes, with light and dark modes. You can turn the lights and snow off in Settings.
 
 ## Running it
@@ -40,7 +43,7 @@ Everything is saved in your browser's localStorage under `gift-planner:v1`. Use 
 
 ```sh
 npm install
-npm test             # unit tests (dates, idea matching, data store, delivery dates)
+npm test             # unit tests (dates, idea matching, data store, delivery dates, calendar, Friend Atlas)
 npm run vendor       # rebuild public/vendor/ (Anthropic SDK bundle + Fraunces font)
 ```
 
@@ -51,6 +54,10 @@ Layout:
 - `public/js/ideas.js`: the interest → gift idea library and matching
 - `public/js/shop.js`: regions, currency, Amazon and Google Shopping search links
 - `public/js/live.js`: optional live search with Claude
+- `public/js/calendar.js`: the `.ics` calendar file
+- `public/js/atlas.js`: reading Friend Atlas's list and matching it to your people
+- `public/js/connect.js`: the calendar, install and Friend Atlas parts of the page
+- `public/sw.js`, `public/manifest.webmanifest`, `public/icons/`: offline support and home-screen install (bump `VERSION` in `sw.js` when you add files)
 - `public/js/views.js`, `forms.js`, `ui.js`: pages, dialogs, small DOM helpers
 - `public/js/decor.js`: string lights and snow
 

@@ -3,6 +3,7 @@
 // state as an argument and have no DOM, so they are unit-tested.
 import { parseISO, isISODate, isMonthDay, nextBirthday, daysUntil, todayISO, addYears, addDays, nextOccasionDate } from './dates.js';
 import { REGIONS } from './shop.js';
+import { addressOf } from './atlas.js';
 
 export const STORAGE_KEY = 'gift-planner:v1';
 export const STATUSES = ['idea', 'ordered', 'bought', 'wrapped', 'given'];
@@ -59,6 +60,8 @@ export function normalizePerson(p, i = 0) {
     budget: amount(p?.budget),
     notes: str(p?.notes, 2000),
     color: /^#[0-9a-f]{6}$/i.test(p?.color || '') ? p.color : PERSON_COLORS[i % PERSON_COLORS.length],
+    atlasId: str(p?.atlasId, 80),
+    address: p?.atlasId ? addressOf(p?.address) : null,
     createdAt: str(p?.createdAt, 40) || new Date().toISOString(),
   };
 }
@@ -92,6 +95,7 @@ export function normalizeGift(g, peopleIds, occasionIds) {
     status: STATUSES.includes(g?.status) ? g.status : 'idea',
     arrivesBy: isISODate(g?.arrivesBy) ? g.arrivesBy : '',
     leadDays: days(g?.leadDays),
+    post: g?.post === true,
     source: ['manual', 'suggestion', 'live'].includes(g?.source) ? g.source : 'manual',
     createdAt: str(g?.createdAt, 40) || new Date().toISOString(),
     updatedAt: str(g?.updatedAt, 40) || new Date().toISOString(),
@@ -315,6 +319,34 @@ export function createStore(storage = globalThis.localStorage) {
         if (i >= 0) s.people[i] = p; else s.people.push(p);
         return p;
       });
+    },
+    /**
+     * Adds Friend Atlas friends as people. A friend whose name matches an
+     * unlinked person links to that person instead of adding a copy.
+     * matches: entries from atlas.js matchAtlas(). Returns counts.
+     */
+    importFriends(matches) {
+      return commit(s => {
+        let added = 0, linked = 0;
+        for (const { friend, linked: already, sameName } of matches) {
+          if (already) continue;
+          const existing = sameName && s.people.find(p => p.id === sameName.id && !p.atlasId);
+          if (existing) { existing.atlasId = friend.id; existing.address = addressOf(friend); linked++; continue; }
+          s.people.push(normalizePerson({ name: friend.name, relationship: 'Friend', atlasId: friend.id, address: friend }, s.people.length));
+          added++;
+        }
+        return { added, linked };
+      });
+    },
+    /** Refreshes linked people's saved addresses from Friend Atlas. Saves only if something changed. */
+    syncAddresses(friends) {
+      const updates = [];
+      for (const p of state.people) {
+        const f = p.atlasId && friends.find(x => x.id === p.atlasId);
+        if (f && JSON.stringify(addressOf(f)) !== JSON.stringify(p.address)) updates.push([p, addressOf(f)]);
+      }
+      if (updates.length) commit(() => { for (const [p, a] of updates) p.address = a; });
+      return updates.length;
     },
     removePerson(id) {
       commit(s => {

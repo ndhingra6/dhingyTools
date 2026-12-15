@@ -153,7 +153,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   position: relative; z-index: 1;
   background: linear-gradient(180deg, var(--banner) 0%, var(--banner-2) 100%);
   color: var(--banner-ink);
-  padding-top: 30px;
+  padding-top: calc(30px + env(safe-area-inset-top, 0px));
   border-bottom: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
   box-shadow: 0 1px 0 color-mix(in srgb, var(--gold) 18%, transparent), 0 6px 30px rgba(0, 0, 0, .08);
 }
@@ -781,3 +781,18 @@ details.past > summary:hover { color: var(--text); }
 .field[hidden] { display: none; }
 .col, .col-body, .gcard { min-width: 0; }
 .gc-foot { flex-wrap: wrap; }
+
+/* ---------- Calendar, install, Friend Atlas ---------- */
+.how { display: grid; gap: 6px; margin: 12px 0 0; padding-left: 18px; color: var(--muted); }
+.how strong { color: var(--text); }
+.stack-sm { display: grid; gap: 8px; }
+.stack-sm .ico { width: 16px; height: 16px; vertical-align: -3px; color: var(--accent); }
+.field.toggle.tight { padding-top: 4px; }
+.address { display: flex; align-items: flex-start; gap: 10px; margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); }
+.address .field-label { display: block; margin-bottom: 2px; }
+.address address { font-style: normal; line-height: 1.45; }
+.address-ico .ico { width: 18px; height: 18px; color: var(--muted); margin-top: 2px; }
+.atlas-row { grid-template-columns: auto auto 1fr; }
+.atlas-row.is-done { opacity: .6; cursor: default; }
+.due.post { color: var(--accent); }
+.due.post.due-warn { color: var(--gold-ink); }

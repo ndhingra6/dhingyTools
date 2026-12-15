@@ -5,6 +5,7 @@ import { STATUSES, STATUS_LABEL, PERSON_COLORS, nextOccasionFor, budgetFor, deli
 import { OCCASION_TYPES, occasionType, nextOccasionDate, monthName, todayISO, nextBirthday, formatDate, daysUntil } from './dates.js';
 import { REGIONS, region as getRegion, safeUrl } from './shop.js';
 import { getKey, setKey } from './live.js';
+import { calendarSection, installSection, atlasSection, atlasFriend, addressBlock } from './connect.js';
 import { applyTheme, getPref, setPref, PALETTES } from './theme.js';
 
 const RELATIONSHIPS = ['Partner', 'Spouse', 'Mom', 'Dad', 'Sister', 'Brother', 'Daughter', 'Son', 'Grandmother', 'Grandfather',
@@ -199,13 +200,25 @@ export function giftDialog(gift = null, defaults = {}) {
     const url = h('input', { type: 'url', maxlength: 2000, value: g.url, placeholder: 'https://…' });
     const notes = h('textarea', { rows: 2, maxlength: 2000, placeholder: 'Size, colour, where you saw it…' }, g.notes);
 
+    // Posting: show the person's Friend Atlas address when the gift has to be sent.
+    const post = h('input', { type: 'checkbox', checked: g.post, onchange: () => drawPost() });
+    const postInfo = h('div');
+    function drawPost() {
+      const p = store.person(person.value);
+      const f = post.checked && p ? atlasFriend(p) : null;
+      postInfo.replaceChildren(!post.checked || !p ? '' : f ? addressBlock(f, { label: 'Post to' })
+        : h('p', { class: 'small muted' }, `No address for ${p.name}. Import them from Friend Atlas (in Settings) to see it here.`));
+    }
+    person.addEventListener('change', () => drawPost());
+    drawPost();
+
     const submit = e => {
       e.preventDefault();
       if (!title.value.trim()) { title.focus(); return; }
       if (!person.value) { person.focus(); return; }
       if (url.value && !safeUrl(url.value)) { url.setCustomValidity('Use a link that starts with https://'); url.reportValidity(); return; }
       const saved = store.saveGift({ ...g, title: title.value, personId: person.value, occasionId: occasion.value || null, status, price: price.value, url: safeUrl(url.value), notes: notes.value,
-        arrivesBy: arrives.value, leadDays: lead.value });
+        arrivesBy: arrives.value, leadDays: lead.value, post: post.checked });
       toast(isNew ? 'Gift saved' : 'Saved');
       close(saved);
     };
@@ -218,6 +231,8 @@ export function giftDialog(gift = null, defaults = {}) {
       leadField, arrivesField,
       h('div', { class: 'grid2' }, field('Price', price, 'Counts toward the budget once ordered or bought.'), field('Link', url)),
       field('Notes', notes),
+      h('label', { class: 'field toggle tight' }, post, h('span', null, h('span', { class: 'field-label' }, 'I need to post this'), h('span', { class: 'field-hint' }, 'Shows their address from Friend Atlas.'))),
+      postInfo,
       h('div', { class: 'dlg-actions' },
         !isNew ? button('Delete', { kind: 'ghost danger-text', ico: 'trash', onclick: async () => {
           if (await confirmDialog(`Delete “${g.title}”?`)) { store.removeGift(g.id); close(null); toast('Gift deleted'); }
@@ -301,6 +316,9 @@ export function settingsDialog() {
         field('Days for a gift to arrive', h('input', { type: 'number', inputmode: 'numeric', min: 0, max: 365, step: 1, value: s.settings.leadDays,
           onchange: e => { store.setLeadDays(e.target.value); e.target.value = store.state.settings.leadDays; } }),
         'Gift Planner reminds you to order this many days before each occasion. You can set a different time on any gift.')),
+      calendarSection(),
+      installSection(),
+      atlasSection({ beforeImport: () => close() }),
       h('section', { class: 'set' }, h('h3', null, icon('sparkle'), ' Live search (optional)'),
         h('p', { class: 'small muted' }, 'With your own Anthropic API key, “Find gifts” can ask Claude to search the web and bring back real products with prices and links. ',
           'It sends the person’s interests, relationship and budget to Anthropic (not their name or notes), and each search is billed to your Anthropic account: usually about 10–30¢.'),
