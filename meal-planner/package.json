@@ -1,0 +1,14 @@
+{
+  "name": "meal-planner",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Plan the week's meals and get one shopping list with the ingredients added together and sorted by store aisle.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test",
+    "serve": "node scripts/serve.mjs"
+  }
+}
