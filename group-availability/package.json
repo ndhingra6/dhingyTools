@@ -1,0 +1,19 @@
+{
+  "name": "group-availability",
+  "version": "1.0.0",
+  "private": true,
+  "description": "One shared link where friends mark when they're free, then a simple RSVP for the time you pick. Runs as a static page (link mode) or with a small Node server so answers appear live.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning server/index.js",
+    "dev": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning --watch server/index.js",
+    "serve": "node scripts/serve.mjs",
+    "test": "node --disable-warning=ExperimentalWarning --test"
+  },
+  "dependencies": {
+    "express": "^5.1.0"
+  }
+}

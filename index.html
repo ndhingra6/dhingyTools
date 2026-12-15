@@ -39,6 +39,21 @@ const TOOLS = [
     color: "#2a9d8f"
   },
   {
+    name: "Group Availability",
+    icon: `<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+             <rect x="6" y="10" width="44" height="40" rx="6"/>
+             <path d="M6 21h44M17 5v10M39 5v10"/>
+             <path d="M14 29h7M24.5 29h7M35 29h7M14 38h7M24.5 38h7" stroke-width="4"/>
+             <circle cx="46" cy="46" r="13" fill="#6a4fb3" stroke="var(--surface)" stroke-width="2"/>
+             <path d="M40 46.5l4 4 8-8.5" stroke="var(--surface)" stroke-width="2.6"/>
+           </svg>`,
+    description: "Find a time that works for everyone. Pick the days (and hours) that could work and send friends one link: they add their name and drag over the times they're free, no account or app needed. A heat map shows when most people are free, with the best times listed and who can't make each one. Pick the time and everyone answers Going, Maybe or Can't (with guests), so you see the headcount, and anyone can add it to their calendar. Works for whole days too, like which weekend suits a trip.",
+    cost: "Free in the browser (link mode). For live answers it needs its small server, about $7–8/month to host online (for example on Render), the same as Friend Atlas.",
+    requirements: "Any modern browser. Without the server it works by links: the invite link carries the event and each friend sends you back a reply link, and your events are saved only in this browser. With the server (Node.js 22.13 or newer, set up like Friend Atlas), answers show up for everyone as they come in.",
+    url: "group-availability/public/",
+    color: "#6a4fb3"
+  },
+  {
     name: "Gift Planner",
     icon: `<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
              <rect x="10" y="26" width="44" height="30" rx="3"/>

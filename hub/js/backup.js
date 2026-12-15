@@ -26,6 +26,10 @@ export const APPS = [
     summary: d => plural(len(d), 'friend'),
   },
   {
+    id: 'group-avail', name: 'Group Availability', prefixes: ['group-avail:'], main: 'group-avail:v1',
+    summary: d => plural(Object.keys(d?.events || {}).length, 'event'),
+  },
+  {
     id: 'gift-planner', name: 'Gift Planner', prefixes: ['gift-planner:'], main: 'gift-planner:v1',
     summary: d => `${plural(len(d?.people), 'person', 'people')}, ${plural(len(d?.gifts), 'gift')}`,
   },
