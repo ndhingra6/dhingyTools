@@ -1,0 +1,14 @@
+{
+  "name": "marketplace-pricer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "List items to sell, price them, mark them sold, total what you've made and share a for-sale page.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test",
+    "serve": "node scripts/serve.mjs"
+  }
+}
