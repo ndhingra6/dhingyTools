@@ -5,6 +5,10 @@ import { PARTS, costOf, biggestPart, parseDuration, fmtDuration, fmtGrams, price
 import { printCost } from './store.js';
 import { currencySymbol } from './money.js';
 import { printerDialog, filamentDialog } from './forms.js';
+import { slicerStrip } from './import.js';
+import { makeQuote } from './quoteview.js';
+import { lineFromJob } from './quote.js';
+import { jobOfPrint } from './store.js';
 
 const S = () => store.state.settings;
 const pct = (part, total) => (total > 0 ? Math.round((part / total) * 100) : 0);
@@ -112,6 +116,7 @@ export function calculator() {
     unit ? h('span', { class: 'unit' }, unit) : null);
 
   const form = h('form', { class: 'card calc-form', onsubmit: e => e.preventDefault(), 'aria-label': 'Your print' },
+    slicerStrip(),
     h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'What are you printing?'),
       h('input', { type: 'text', 'data-key': 'name', placeholder: 'e.g. Planter, phone stand', maxlength: 80, value: d.name, autocomplete: 'off', oninput: e => set({ name: e.target.value }) })),
     h('label', { class: 'field', for: 'printer' }, h('span', { class: 'field-label' }, 'Printer'), printerSel, printerHint),
@@ -217,7 +222,8 @@ function resultCard() {
       h('div', { class: 'profit' }, h('span', { class: 'label' }, 'Profit'), h('div', { class: 'num strong' }, money(k.profit)))) : null,
     h('div', { class: 'row-actions result-actions' },
       button(editing ? 'Save changes' : 'Save print', { kind: 'primary', ico: 'save', onclick: () => save(false), disabled: blank }),
-      editing ? button('Save as a new print', { kind: 'small ghost', ico: 'copy', onclick: () => save(true), disabled: blank }) : null));
+      editing ? button('Save as a new print', { kind: 'small ghost', ico: 'copy', onclick: () => save(true), disabled: blank }) : null,
+      button('Customer quote', { kind: 'small ghost', ico: 'file', disabled: blank, title: 'A page with your price for a customer, to print or send', onclick: () => makeQuote([lineFromJob(job)]) })));
 }
 
 // ---------- Saved prints ----------
@@ -270,6 +276,7 @@ function printRow(p, k) {
       h('span', { class: 'muted small num' }, k.pieces > 1 ? `${money(k.perPiece)} each` : p.markup > 0 ? `sell ${money(k.price)}` : '')),
     h('div', { class: 'print-acts' },
       h('button', { type: 'button', class: 'icon-btn sm', title: 'Open in the calculator', 'aria-label': `Open ${p.name}`, onclick: () => open(false) }, icon('edit')),
+      h('button', { type: 'button', class: 'icon-btn sm', title: 'Customer quote', 'aria-label': `Quote for ${p.name}`, onclick: () => makeQuote([lineFromJob(jobOfPrint(p))]) }, icon('file')),
       h('button', { type: 'button', class: 'icon-btn sm', title: 'Copy into the calculator as a new print', 'aria-label': `Copy ${p.name}`, onclick: () => open(true) }, icon('copy')),
       h('button', { type: 'button', class: 'icon-btn sm', title: 'Delete', 'aria-label': `Delete ${p.name}`, onclick: () => {
         const undo = store.removePrint(p.id);
