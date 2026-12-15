@@ -29,7 +29,7 @@ Stir in the beans, tomatoes and broth. Simmer for 25 minutes, season and serve w
 1 avocado
 1/2 red onion, finely chopped
 1 lime
-1 handful cilantro
+1/2 bunch cilantro
 1 cup shredded cheese
 Salsa`,
     steps: `Rub the chicken with the oil and spices and cook in a hot pan for 6 to 7 minutes a side. Rest, then slice.
@@ -78,3 +78,41 @@ Salt and black pepper`,
     steps: `Spread the hummus on the tortillas, pile on the vegetables and feta, and roll up tightly.`,
   },
 ];
+
+// Rough US supermarket prices for the sample recipes' ingredients, so costs
+// show from the start. Change them to match your store in Prices.
+export const STARTER_PRICES = {
+  'olive oil': { price: 9.99, qty: 500, unit: 'ml' },
+  onion: { price: 0.99, qty: 1, unit: '' },
+  garlic: { price: 0.6, qty: 10, unit: 'clove' },
+  'red bell pepper': { price: 1.29, qty: 1, unit: '' },
+  'chili powder': { price: 3.49, qty: 24, unit: 'tsp' },
+  'ground cumin': { price: 3.99, qty: 24, unit: 'tsp' },
+  'smoked paprika': { price: 4.49, qty: 24, unit: 'tsp' },
+  'canned black beans': { price: 1.09, qty: 1, unit: 'can' },
+  'canned kidney beans': { price: 1.09, qty: 1, unit: 'can' },
+  'canned tomato': { price: 1.49, qty: 1, unit: 'can' },
+  'vegetable broth': { price: 2.99, qty: 4, unit: 'cup' },
+  'chicken thigh': { price: 3.99, qty: 1, unit: 'lb' },
+  'corn tortilla': { price: 3.49, qty: 30, unit: '' },
+  avocado: { price: 1.25, qty: 1, unit: '' },
+  'red onion': { price: 1.19, qty: 1, unit: '' },
+  lime: { price: 0.4, qty: 1, unit: '' },
+  cilantro: { price: 0.99, qty: 1, unit: 'bunch' },
+  'shredded cheese': { price: 3.99, qty: 2, unit: 'cup' },
+  spaghetti: { price: 1.79, qty: 1, unit: 'lb' },
+  'baby spinach': { price: 3.99, qty: 6, unit: 'cup' },
+  parmesan: { price: 4.99, qty: 1, unit: 'cup' },
+  sausage: { price: 4.99, qty: 6, unit: '' },
+  'sweet potato': { price: 1.1, qty: 1, unit: '' },
+  'rolled oats': { price: 4.49, qty: 15, unit: 'cup' },
+  milk: { price: 3.99, qty: 1, unit: 'gallon' },
+  'greek yogurt': { price: 5.49, qty: 4, unit: 'cup' },
+  honey: { price: 6.99, qty: 24, unit: 'tbsp' },
+  blueberries: { price: 3.99, qty: 1, unit: 'pint' },
+  tortilla: { price: 3.29, qty: 8, unit: '' },
+  hummus: { price: 3.99, qty: 20, unit: 'tbsp' },
+  cucumber: { price: 0.79, qty: 1, unit: '' },
+  carrot: { price: 0.25, qty: 1, unit: '' },
+  feta: { price: 4.49, qty: 1, unit: 'cup' },
+};

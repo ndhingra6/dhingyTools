@@ -81,7 +81,7 @@ function render() {
 
 addEventListener('hashchange', render);
 // Subscription Tracker open in another tab: pick up its changes.
-addEventListener('storage', e => { if (e.key === 'subscription-tracker:v1') { postDue(); render(); } });
+addEventListener('storage', e => { if (e.key === 'subscription-tracker:v1') { postDue(); render(); } else if (e.key === 'meal-planner:v1') render(); });
 document.addEventListener('bs-render', render);
 store.subscribe(() => render());
 

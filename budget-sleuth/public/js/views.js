@@ -4,6 +4,7 @@ import { h, icon, button, plural, toast, catBadge } from './ui.js';
 import { history, shiftMonth, totalBudget, recurringMonthly, averageSpend, yearSummary, changesVsLastMonth } from './budget.js';
 import { forecast } from './goals.js';
 import { subsMonthly, SUBS_URL } from './subs.js';
+import { readMealPlan, mealPlanMonth, MEALS_URL } from './meals.js';
 import { fmtDate, fmtMonth, daysBetween, monthKey } from './dates.js';
 import { txnDialog, categoryDialog, recurringDialog, goalDialog, goalMoveDialog } from './forms.js';
 import { importDialog } from './import.js';
@@ -336,6 +337,7 @@ export function budgets() {
 
       h('div', { class: 'stack' },
         subsLinkCard(t),
+        mealsLinkCard(t),
         h('section', { class: 'card' },
           cardHead('Recurring', 'repeat', button('Add', { kind: 'small', ico: 'plus', onclick: () => recurringDialog() })),
           h('p', { class: 'muted small pad-x' }, 'Rent, pay and bills that happen every month. Each one adds itself on its day.'),
@@ -392,6 +394,39 @@ function subsLinkCard(t) {
     link.on ? h('p', { class: 'muted small' }, counted.length ? `${plural(counted.length, 'charge')} added this month so far.` : 'No charges this month so far.',
       store.state.recurring.some(r => subs.some(sb => sb.name.toLowerCase() === r.name.toLowerCase())) ? ' A recurring item here has the same name as a subscription; delete one so it isn’t counted twice.' : '') : null);
 }
+// ---------- Meal Planner link ----------
+
+function mealsLinkCard(t) {
+  const plan = readMealPlan();
+  const open = h('a', { class: 'btn small ghost', href: MEALS_URL, target: '_blank', rel: 'noopener' }, h('span', null, 'Open'), icon('external', 'ext'));
+  const ym = monthKey(t);
+  const m = plan ? mealPlanMonth(plan, ym, t) : null;
+  if (!m || !m.meals) {
+    return h('section', { class: 'card link-card' },
+      cardHead('Meal Planner', 'calendar', plan ? open : null),
+      h('p', { class: 'muted small' }, 'Plan your meals in ', h('a', { href: MEALS_URL, target: '_blank', rel: 'noopener' }, 'Meal Planner'),
+        ' and what they should cost this month shows here, next to your groceries budget. It needs to be used in this same browser.'));
+  }
+  const groceries = store.state.categories.find(c => c.id === 'groceries' && !c.archived)
+    || store.state.categories.find(c => c.kind === 'expense' && !c.archived && /grocer/i.test(c.name));
+  const row = groceries ? summary(ym, t).rows.find(r => r.cat.id === groceries.id) : null;
+  const spent = row?.spent || 0;
+  const budget = row?.available ?? groceries?.budget ?? null;
+  const sameCurrency = m.currency === settings().currency;
+  return h('section', { class: 'card link-card on' },
+    cardHead('Meal Planner', 'calendar', open),
+    h('p', { class: 'small' }, `${plural(m.meals, 'meal')} planned this month, about `, h('strong', null, money(m.total)),
+      m.toCome ? ` (${money(m.toCome)} of it still to come)` : '', '.',
+      m.costed < m.meals ? h('span', { class: 'muted' }, ' Some ingredients have no price there yet, so it may be more.') : null),
+    groceries && budget != null && sameCurrency ? h('p', { class: 'small' },
+      `${groceries.name}: ${money(spent)} spent of ${money(budget)}. `,
+      spent + m.toCome <= budget
+        ? h('span', null, 'Buying for the meals still to come leaves about ', h('strong', null, money(budget - spent - m.toCome)), ' for everything else.')
+        : h('span', { class: 'tag warn' }, icon('alert'), `The planned meals would go over by about ${money(spent + m.toCome - budget)}`)) : null,
+    !sameCurrency ? h('p', { class: 'muted small' }, `Meal Planner uses ${m.currency} and this budget uses ${settings().currency}, so the amounts can’t be compared. Change one of them in Settings.`) : null,
+    h('p', { class: 'muted small' }, 'Estimates from the prices in Meal Planner. Nothing is added as spending here; your grocery shops are.'));
+}
+
 const field2 = (label, control) => h('label', { class: 'field inline-field' }, h('span', { class: 'field-label' }, label), control);
 
 // ---------- Biggest changes ----------
