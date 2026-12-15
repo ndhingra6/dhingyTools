@@ -5,6 +5,7 @@ import { HOME_TYPES, GROUPS, FEATURES, defaultFeatures, templatesFor, featureOf 
 import { MONTHS, DAYS, daysBetween, describeEvery, describeDue, describeMinutes, shortDate, occurrences, addMonths, firstOfMonth, daysInMonth, weekday, addDays } from './schedule.js';
 import { lastDone } from './store.js';
 import { taskDialog, exportDialog, doneNow, skipNow } from './forms.js';
+import { spendingCard, warrantyCard } from './views-more.js';
 
 const emojiOf = t => (t.feature ? featureOf(t.feature)?.emoji : null) || GROUPS[t.group]?.emoji || '📝';
 
@@ -85,6 +86,7 @@ export function upcoming() {
     h('div', { class: 'page-head' },
       h('div', null, h('h1', null, 'Up next'), h('p', { class: 'muted' }, `${HOME_TYPES[s.home.type].label} · ${plural(s.tasks.length, 'task')} on your list`)),
       h('div', { class: 'row-actions' },
+        linkButton('Print', '#/print', { ico: 'file' }),
         button('Add a task', { ico: 'plus', onclick: () => taskDialog(null) }),
         button('Add to calendar', { kind: 'primary', ico: 'calendarPlus', onclick: () => exportDialog() }))),
     h('div', { class: 'card stats' },
@@ -102,8 +104,10 @@ export function upcoming() {
       h('div', { class: 'stack' },
         h('section', { class: 'card cal-card' },
           h('div', { class: 'card-head' }, h('h2', null, icon('calendarPlus'), 'In your calendar')),
-          h('p', { class: 'muted small' }, 'Download a calendar file with every task as a repeating event, and open it in Google Calendar, Apple Calendar or Outlook.'),
-          h('div', { class: 'row-actions pad' }, button('Download .ics', { kind: 'soft', ico: 'download', onclick: () => exportDialog() }))),
+          h('p', { class: 'muted small' }, 'Subscribe to a link that updates itself, or download a file with every task as a repeating event, for Google Calendar, Apple Calendar or Outlook.'),
+          h('div', { class: 'row-actions pad' }, button('Get the calendar link or file', { kind: 'soft', ico: 'calendarPlus', onclick: () => exportDialog() }))),
+        warrantyCard(),
+        spendingCard(),
         h('section', { class: 'card' },
           h('div', { class: 'card-head' }, h('h2', null, icon('history'), 'Recently done')),
           recent.length
@@ -194,6 +198,7 @@ export function tasks() {
       h('div', { class: 'row-actions' },
         h('label', { class: 'search' }, icon('search'), h('span', { class: 'sr' }, 'Search tasks'),
           h('input', { type: 'search', placeholder: 'Search tasks', value: query, 'data-key': 'search', oninput: e => { query = e.target.value; document.dispatchEvent(new Event('hm-render')); } })),
+        linkButton('Print', '#/print/all', { ico: 'file' }),
         button('Add a task', { kind: 'primary', ico: 'plus', onclick: () => taskDialog(null) }))),
     groups.length ? groups.map(({ g, list: items }) => h('section', { class: 'card' },
       h('div', { class: 'card-head' }, h('h2', null, h('span', { 'aria-hidden': 'true' }, g.emoji), g.label), h('span', { class: 'count' }, String(items.length))),

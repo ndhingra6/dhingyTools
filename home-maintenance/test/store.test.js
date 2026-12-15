@@ -52,7 +52,7 @@ test('marking done records history and counts on from that day', () => {
   const t = store.saveTask({ title: 'Filter', every: 3, unit: 'month', nextDue: '2026-12-01' });
   const before = store.markDone(t.id, '2026-12-15', 'MERV 8');
   assert.equal(store.task(t.id).nextDue, '2027-03-15');
-  assert.deepEqual(store.task(t.id).history, [{ date: '2026-12-15', note: 'MERV 8' }]);
+  assert.deepEqual(store.task(t.id).history, [{ date: '2026-12-15', note: 'MERV 8', cost: null }]);
   store.restoreTaskState(before);
   assert.equal(store.task(t.id).nextDue, '2026-12-01');
   assert.equal(store.task(t.id).history.length, 0);

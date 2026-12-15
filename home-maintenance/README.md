@@ -8,7 +8,11 @@ Upkeep for your home on a schedule. Pick your home type and what's in it, and it
 - **Calendar:** a month view of every job and its repeats. On phones it adds a list of the month's jobs under the grid.
 - **All tasks:** every job grouped by area, with when it was last done, a search box, and your own tasks. Each task can be changed: how often it repeats (weeks, months or years), the months it runs in (pools, window AC), notes, a pause switch, and its history with notes like the filter size or what it cost. You can mark a job done on an earlier date.
 - **Chore day:** next dates land on the weekday you pick in Settings (Saturday to start with), or any day.
-- **Google and Apple Calendar:** download an .ics file with every task as a repeating all-day event, with an optional reminder (on the day, the day before or a week before, at a time you pick). The export dialog explains how to import it into Google Calendar and Apple Calendar.
+- **Costs:** add what a job cost when you mark it done (or later, in its history). Up next shows what you spent this year and last, by area, and the cost log downloads as a spreadsheet (CSV).
+- **Appliances:** brand, model, serial number, filter or part size, install date, warranty end date and notes. Details show on the matching tasks (the furnace's filter size on "Replace the HVAC air filter"), warranties ending soon show on Up next, and warranty end dates go in your calendar with a reminder a month before.
+- **Printable checklist:** the next 3 or 12 months by month, or every task by area, with tick boxes and spaces to write the date and cost. Filter sizes and models are printed next to the jobs.
+- **A calendar link that updates itself:** the site has no server, so the calendar file is kept in a secret gist on your own GitHub account. Paste a GitHub token that can only make gists (Add to calendar → Link that updates itself); the app rewrites the gist a few seconds after every change (and once a day, so late jobs move to today), and Google or Apple Calendar subscribes to its link. The token stays in this browser (localStorage `home-maint:sync`) and isn't in backups. Anyone with the link can read the job list; Disconnect deletes the gist.
+- **Google and Apple Calendar:** or download an .ics file with every task as a repeating all-day event, with an optional reminder (on the day, the day before or a week before, at a time you pick). The export dialog explains how to import it into Google Calendar and Apple Calendar.
 - **Your data:** a JSON backup you can restore, four colour schemes, light and dark, and layouts for phones and desktops.
 
 ## Running it
@@ -35,7 +39,7 @@ Everything is saved in your browser's localStorage under `home-maint:v1`. Nothin
 ## Development
 
 ```sh
-npm test             # unit tests: date maths and repeats, the catalog, the data store, the .ics file
+npm test             # unit tests: date maths, the catalog, the store, costs, appliances, the .ics file, the gist sync
 ```
 
 Layout:
@@ -43,7 +47,10 @@ Layout:
 - `public/js/catalog.js`: home types, features and the task templates (intervals, best months, how-tos)
 - `public/js/schedule.js`: date maths (repeats, seasons, chore day, first due dates) and wording
 - `public/js/store.js`: the data model and validation, saved to localStorage
-- `public/js/ics.js`: the calendar file
+- `public/js/ics.js`: the calendar file (tasks and warranty end dates)
+- `public/js/sync.js`, `autosync.js`: the self-updating calendar link (GitHub Gist API) and when it's rewritten
+- `public/js/files.js`: the cost log CSV
+- `public/js/views-more.js`: Appliances, the printable checklist, spending and warranty cards
 - `public/js/ui.js`, `icons.js`: shared with the 3DP Cost Calculator
 - `public/js/views.js`, `forms.js`: pages and dialogs
 - `public/js/app.js`: routing and the page shell

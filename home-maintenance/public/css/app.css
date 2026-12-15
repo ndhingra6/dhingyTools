@@ -339,7 +339,7 @@ input[type="checkbox"] { accent-color: var(--accent); width: 18px; height: 18px;
 .unit-in input { padding-right: 46px; font-variant-numeric: tabular-nums; }
 .unit-in .unit { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); font-weight: 600; pointer-events: none; font-size: .9rem; }
 .months { display: flex; flex-wrap: wrap; gap: 6px; }
-.done-on { display: grid; grid-template-columns: 160px minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.done-on { display: grid; grid-template-columns: 150px 120px minmax(0, 1fr) auto; gap: 8px; align-items: center; }
 .how ol { margin: 0; padding-left: 1.3em; display: grid; gap: 6px; font-size: .93rem; }
 
 /* ---------- My home ---------- */
@@ -435,3 +435,78 @@ input[type="checkbox"] { accent-color: var(--accent); width: 18px; height: 18px;
 .accent { color: var(--accent); }
 .field.options { display: flex; flex-wrap: wrap; gap: 8px 24px; }
 .row-actions.pad + .set { margin-top: 10px; padding-top: 16px; border-top: 1px solid var(--border); }
+
+/* ---------- Costs, appliances, calendar link ---------- */
+.money-in input { font-size: .95rem; padding-left: 30px; }
+.money-in .cur { left: 11px; font-size: .9rem; }
+.hist-date { min-width: 96px; }
+.hist-cost { width: 110px; flex: none; }
+.hist-cost input { min-height: 34px; padding-top: 5px; padding-bottom: 5px; }
+.spent { margin-left: auto; font-weight: 500; }
+.app-box { margin: -6px 0 16px; padding: 10px 12px; border-radius: 11px; background: var(--surface-2); border: 1px solid var(--border); font-size: .9rem; display: grid; gap: 4px; }
+.spend-top { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 8px; }
+.spend-top > div { display: grid; gap: 2px; }
+.app-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+.app-card { display: grid; gap: 10px; align-content: start; }
+.app-head { display: flex; gap: 12px; align-items: flex-start; }
+.app-head h2 { font-size: 1.05rem; }
+.app-emoji { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); font-size: 1.4rem; flex: none; }
+.facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; margin: 0; font-size: .9rem; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.warranty { display: block; font-size: .88rem; font-weight: 600; padding: 7px 10px; border-radius: 10px; }
+.warranty .ico { width: 16px; height: 16px; vertical-align: -3px; margin-right: 6px; }
+.warranty.ok { background: var(--good-soft); color: var(--good); }
+.warranty.soon { background: var(--warn-soft); color: var(--warn); }
+.warranty.ended { background: var(--surface-2); color: var(--muted); }
+.warranty-text.soon { color: var(--warn); }
+.warranty-text.ended { color: var(--muted); }
+.app-tasks { color: var(--muted); }
+.app-tasks .ico { width: 15px; height: 15px; vertical-align: -3px; margin-right: 6px; }
+.app-tasks .name-link { font-weight: 560; color: var(--text); }
+.notes { white-space: pre-wrap; }
+.pad-tabs { margin: -4px 0 16px; }
+.link-box { display: flex; gap: 8px; margin-bottom: 8px; }
+.link-box input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .85rem; }
+.steps { margin: 0 0 14px; padding-left: 1.3em; display: grid; gap: 6px; font-size: .93rem; }
+.warn-text { color: var(--danger); }
+.seg a { display: inline-block; padding: 6px 12px; border-radius: 9px; color: var(--muted); font-weight: 580; text-decoration: none; white-space: nowrap; }
+.seg a:hover { color: var(--text); }
+.seg a.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+
+/* ---------- Printable checklist ---------- */
+.print-sheet { padding: 28px 32px; }
+.print-title { margin-bottom: 18px; padding-bottom: 12px; border-bottom: 2px solid var(--text); }
+.print-title h1 { font-size: 1.5rem; }
+.print-sec + .print-sec { margin-top: 22px; }
+.print-sec h2 { margin-bottom: 8px; font-size: 1.1rem; display: flex; gap: 8px; align-items: baseline; }
+.print-table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.print-table th { text-align: left; font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 4px 8px; border-bottom: 1px solid var(--border-strong); }
+.print-table td { padding: 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.print-table tr { break-inside: avoid; }
+.print-table .tag { margin-left: 6px; }
+.c-box { width: 28px; padding-left: 0 !important; }
+.box { display: inline-block; width: 18px; height: 18px; border: 1.6px solid var(--text); border-radius: 4px; margin-top: 2px; }
+.c-when { width: 130px; white-space: nowrap; }
+.c-fill { width: 100px; border-left: 1px dashed var(--border); }
+@media print {
+  @page { margin: 14mm; }
+  :root { --bg: #fff; --surface: #fff; --surface-2: #fff; --text: #000; --muted: #444; --border: #bbb; --border-strong: #666; }
+  body::before, .top, .foot, .toast, .no-print, .skip { display: none !important; }
+  body { background: #fff; color: #000; font-size: 11pt; }
+  main { padding: 0; max-width: none; }
+  .card.print-sheet { border: 0; box-shadow: none; padding: 0; }
+  .print-sec { break-inside: auto; }
+  .print-sec h2 { break-after: avoid; }
+  .tag.pro { border: 1px solid #666; background: none; color: #000; }
+}
+@media (max-width: 760px) {
+  .done-on { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .done-on > input[type="text"] { grid-column: 1 / -1; }
+  .print-sheet { padding: 18px 14px; }
+  .c-fill { width: 64px; }
+  .c-when { width: auto; white-space: normal; }
+  .tabs a { font-size: .82rem; padding: 7px 2px; }
+}
+.link-box + p { margin-bottom: 16px; }
+.how + .grid2 { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }

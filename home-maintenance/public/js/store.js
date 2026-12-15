@@ -3,6 +3,7 @@
 // store has no DOM, so it is unit-tested with an in-memory storage.
 import { HOME_TYPES, FEATURES, GROUPS, templatesFor, featureOf } from './catalog.js';
 import { UNITS, isISO, todayISO, firstDue, nextDate, toChoreDay } from './schedule.js';
+import { CURRENCIES } from './money.js';
 
 export const STORAGE_KEY = 'home-maint:v1';
 export const ALARMS = ['day', 'before', 'week', 'none'];
@@ -16,8 +17,18 @@ const int = (v, min, max, d) => {
 };
 const FEATURE_KEYS = new Set(FEATURES.map(f => f.key));
 
+/** An amount of money as people type it ("$1,234.50", "12,5"); null when empty or unreadable. */
+export function amount(v) {
+  if (v === '' || v == null) return null;
+  let t = typeof v === 'number' ? String(v) : String(v).trim();
+  if (/^\d+,\d{1,2}$/.test(t)) t = t.replace(',', '.');
+  const n = Number(t.replace(/[^\d.]/g, ''));
+  if (t.replace(/[^\d]/g, '') === '' || !Number.isFinite(n) || n < 0 || n > 1e8) return null;
+  return Math.round(n * 100) / 100;
+}
+
 export function defaultSettings() {
-  return { choreDay: 6, alarm: 'day', alarmHour: 9 };
+  return { choreDay: 6, alarm: 'day', alarmHour: 9, currency: 'USD' };
 }
 export function normalizeSettings(raw) {
   const d = defaultSettings();
@@ -25,6 +36,7 @@ export function normalizeSettings(raw) {
     choreDay: raw?.choreDay === null ? null : int(raw?.choreDay, 0, 6, d.choreDay),
     alarm: ALARMS.includes(raw?.alarm) ? raw.alarm : d.alarm,
     alarmHour: int(raw?.alarmHour, 0, 23, d.alarmHour),
+    currency: CURRENCIES[raw?.currency] ? raw.currency : d.currency,
   };
 }
 
@@ -44,7 +56,7 @@ export function normalizeTask(t, today = todayISO()) {
   const season = unit === 'year' ? [] : [...new Set((Array.isArray(t?.season) ? t.season : []).map(Number).filter(m => Number.isInteger(m) && m >= 1 && m <= 12))].sort((a, b) => a - b);
   const history = (Array.isArray(t?.history) ? t.history : [])
     .filter(h => isISO(h?.date))
-    .map(h => ({ date: h.date, note: str(h.note, 300) }))
+    .map(h => ({ date: h.date, note: str(h.note, 300), cost: amount(h.cost) }))
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 200);
   const feature = featureOf(t?.feature) ? t.feature : '';
@@ -67,8 +79,24 @@ export function normalizeTask(t, today = todayISO()) {
   };
 }
 
+/** An appliance or fixture: what it is, its model and filter size, and its warranty. */
+export function normalizeAppliance(a) {
+  return {
+    id: str(a?.id, 80) || uid(),
+    feature: featureOf(a?.feature) ? a.feature : '',
+    name: str(a?.name, 80) || 'Appliance',
+    brand: str(a?.brand, 60),
+    model: str(a?.model, 80),
+    serial: str(a?.serial, 80),
+    filter: str(a?.filter, 120),
+    installed: isISO(a?.installed) ? a.installed : '',
+    warrantyUntil: isISO(a?.warrantyUntil) ? a.warrantyUntil : '',
+    notes: str(a?.notes, 1000),
+  };
+}
+
 export function emptyState() {
-  return { version: 1, home: normalizeHome({}), tasks: [], settings: defaultSettings() };
+  return { version: 1, home: normalizeHome({}), tasks: [], appliances: [], settings: defaultSettings() };
 }
 
 export function normalizeState(raw) {
@@ -80,7 +108,8 @@ export function normalizeState(raw) {
     ids.add(task.id);
     tasks.push(task);
   }
-  return { version: 1, home: normalizeHome(raw?.home), tasks, settings: normalizeSettings(raw?.settings) };
+  const appliances = (Array.isArray(raw?.appliances) ? raw.appliances.slice(0, 300) : []).map(normalizeAppliance);
+  return { version: 1, home: normalizeHome(raw?.home), tasks, appliances, settings: normalizeSettings(raw?.settings) };
 }
 
 /** A task made from a catalog template. */
@@ -93,6 +122,27 @@ export function taskFromTemplate(tpl, today, opts) {
 }
 
 export const lastDone = task => task.history[0]?.date || null;
+
+/** Every logged cost, newest first: { task, date, cost, note }. */
+export function costLog(state) {
+  return state.tasks.flatMap(t => t.history.filter(h => h.cost != null).map(h => ({ task: t, ...h })))
+    .sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/** Money spent per year ({ '2026': 120.5 }), and per area for one year. */
+export function spending(state, year) {
+  const byYear = {};
+  const byGroup = {};
+  for (const e of costLog(state)) {
+    const y = e.date.slice(0, 4);
+    byYear[y] = Math.round(((byYear[y] || 0) + e.cost) * 100) / 100;
+    if (y === String(year)) byGroup[e.task.group] = Math.round(((byGroup[e.task.group] || 0) + e.cost) * 100) / 100;
+  }
+  return { byYear, byGroup, year: byYear[String(year)] || 0 };
+}
+
+/** The appliances that go with a task (same feature). */
+export const appliancesFor = (state, task) => (task.feature ? state.appliances.filter(a => a.feature === task.feature) : []);
 export const groupOf = task => GROUPS[task.group] || GROUPS.custom;
 
 // ---------- The store ----------
@@ -174,12 +224,12 @@ export function createStore(storage = globalThis.localStorage) {
      * Marks a task done on `date`: it goes in the history and the next due
      * date counts on from then. Returns the task as it was, for undo.
      */
-    markDone(id, date = todayISO(), note = '') {
+    markDone(id, date = todayISO(), note = '', cost = null) {
       return commit(s => {
         const t = s.tasks.find(x => x.id === id);
         if (!t || !isISO(date)) return null;
         const before = JSON.parse(JSON.stringify(t));
-        t.history = [{ date, note: str(note, 300) }, ...t.history].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 200);
+        t.history = [{ date, note: str(note, 300), cost: amount(cost) }, ...t.history].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 200);
         const next = toChoreDay(nextDate(date, t), s.settings.choreDay);
         // Keep a season's first chore day from slipping out of the season.
         t.nextDue = t.season.length && !t.season.includes(Number(next.slice(5, 7))) ? nextDate(date, t) : next;
@@ -201,8 +251,36 @@ export function createStore(storage = globalThis.localStorage) {
     restoreTaskState(before) {
       commit(s => { const i = s.tasks.findIndex(t => t.id === before.id); if (i >= 0) s.tasks[i] = normalizeTask(before); });
     },
+    /** Changes the note or cost of one history entry. */
+    updateHistory(id, date, patch) {
+      commit(s => {
+        const h = s.tasks.find(x => x.id === id)?.history.find(x => x.date === date);
+        if (!h) return;
+        if ('note' in patch) h.note = str(patch.note, 300);
+        if ('cost' in patch) h.cost = amount(patch.cost);
+      });
+    },
     removeHistory(id, date) {
       commit(s => { const t = s.tasks.find(x => x.id === id); if (t) t.history = t.history.filter(h => h.date !== date); });
+    },
+
+    appliance: id => state.appliances.find(a => a.id === id) || null,
+    saveAppliance(data) {
+      return commit(s => {
+        const prev = s.appliances.find(a => a.id === data.id);
+        const a = normalizeAppliance({ ...(prev || {}), ...data });
+        if (prev) s.appliances[s.appliances.indexOf(prev)] = a; else s.appliances.push(a);
+        return a;
+      });
+    },
+    removeAppliance(id) {
+      return commit(s => {
+        const index = s.appliances.findIndex(a => a.id === id);
+        return index < 0 ? null : { item: s.appliances.splice(index, 1)[0], index };
+      });
+    },
+    restoreAppliance({ item, index }) {
+      commit(s => { if (!s.appliances.some(a => a.id === item.id)) s.appliances.splice(Math.min(index, s.appliances.length), 0, item); });
     },
 
     setSettings(patch) {

@@ -4,6 +4,7 @@
 // of adding copies. No DOM here, so it is unit-tested.
 import { addDays, todayISO, describeEvery, describeMinutes } from './schedule.js';
 
+export const REFRESH = 'PT12H';
 const PRODID = '-//dhingyTools//Home Maintenance Calendar//EN';
 export const CALENDAR_NAME = 'Home maintenance';
 
@@ -63,11 +64,23 @@ export function calendarEvents(state, now = new Date()) {
   }).sort((a, b) => a.date.localeCompare(b.date) || a.summary.localeCompare(b.summary));
 }
 
+/** One-off events for appliance warranties that haven't ended yet. */
+export function warrantyEvents(state, now = new Date()) {
+  const today = todayISO(now);
+  return (state.appliances || []).filter(a => a.warrantyUntil && a.warrantyUntil >= today).map(a => ({
+    uid: `warranty-${a.id}`, date: a.warrantyUntil,
+    summary: `🧾 ${a.name} warranty ends`,
+    description: [[a.brand, a.model].filter(Boolean).join(' ') || null, a.serial ? `Serial ${a.serial}` : null,
+      'Get anything that isn’t working right looked at before this date.', 'From Home Maintenance Calendar.'].filter(Boolean).join('\n'),
+    alarm: '-P30D',
+  }));
+}
+
 /** The whole .ics file, with CRLF line endings. */
 export function buildICS(state, now = new Date()) {
   const { alarm, alarmHour } = state.settings;
   const trigger = alarmTrigger(alarm, alarmHour);
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', `PRODID:${PRODID}`, 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', `X-WR-CALNAME:${CALENDAR_NAME}`];
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', `PRODID:${PRODID}`, 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', `X-WR-CALNAME:${CALENDAR_NAME}`, `REFRESH-INTERVAL;VALUE=DURATION:${REFRESH}`, `X-PUBLISHED-TTL:${REFRESH}`];
   for (const e of calendarEvents(state, now)) {
     lines.push(
       'BEGIN:VEVENT',
@@ -82,6 +95,19 @@ export function buildICS(state, now = new Date()) {
     );
     if (trigger) lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsText(e.summary)}`, `TRIGGER:${trigger}`, 'END:VALARM');
     lines.push('END:VEVENT');
+  }
+  for (const e of warrantyEvents(state, now)) {
+    lines.push(
+      'BEGIN:VEVENT',
+      `UID:${e.uid}@home-maintenance.dhingytools`,
+      `DTSTAMP:${stamp(now)}`,
+      `DTSTART;VALUE=DATE:${ymd(e.date)}`,
+      `DTEND;VALUE=DATE:${ymd(addDays(e.date, 1))}`,
+      `SUMMARY:${icsText(e.summary)}`,
+      `DESCRIPTION:${icsText(e.description)}`,
+      'TRANSP:TRANSPARENT',
+      'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsText(e.summary)} in a month`, `TRIGGER:${e.alarm}`, 'END:VALARM',
+      'END:VEVENT');
   }
   lines.push('END:VCALENDAR');
   return `${lines.map(foldLine).join('\r\n')}\r\n`;
