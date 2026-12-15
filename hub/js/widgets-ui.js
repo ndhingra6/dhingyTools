@@ -1,15 +1,21 @@
-// The home page's side widgets: weather and stocks, in columns on the left
-// and right of the tiles (stacked above the tiles on narrower screens).
+// The home page's side widgets, in columns on the left and right of the
+// tiles (stacked above the tiles on narrower screens): weather and stocks,
+// plus the widgets that show what's in the tools (tool-widgets-ui.js).
 // The logic is in widgets.js. Weather comes from Open-Meteo (free, no key).
 // Stock prices come from Finnhub, which needs a free key that's kept only
 // in this browser.
+import { LOCAL } from './tool-widgets-ui.js';
+import { KEYS as LOCAL_KEYS } from './tool-widgets.js';
 import {
   KEY, STOCK_KEY, TYPES, MARKET, normalize, cleanSymbol, move,
   forecastUrl, geocodeUrl, placeLabel, parseForecast,
   quoteUrl, statusUrl, parseQuote, fmtPrice, fmtChange
 } from './widgets.js';
 
-const WEATHER_EVERY = 30 * 60e3, STOCKS_EVERY = 60e3;
+const EVERY = { weather: 30 * 60e3, stocks: 60e3 };
+// The tool widgets only read this browser's storage, so redrawing is cheap;
+// once a minute keeps "days to go" right after midnight.
+const LOCAL_EVERY = 60e3;
 
 const el = (tag, attrs = {}, ...kids) => {
   const n = document.createElement(tag);
@@ -87,9 +93,12 @@ function make(type) {
   } }, svg(ICON_GEAR));
   const node = el('section', { class: `widget w-${type}` }, el('div', { class: 'w-head' }, toggle, gear), el('div', { class: 'w-inner' }, settings, body));
   const inst = { type, node, body, settings, toggle, gear, closeSettings() { settings.hidden = true; gear.setAttribute('aria-expanded', 'false'); } };
-  Object.assign(inst, type === 'weather' ? weather(inst) : stocks(inst));
+  if (type === 'weather') Object.assign(inst, weather(inst));
+  else if (type === 'stocks') Object.assign(inst, stocks(inst));
+  else Object.assign(inst, LOCAL[type](inst, { cfg: () => cfg, save }), { local: true });
+  if (!inst.fillSettings) gear.remove();
   inst.refresh();
-  inst.timer = setInterval(() => { if (!document.hidden) inst.refresh(); }, type === 'weather' ? WEATHER_EVERY : STOCKS_EVERY);
+  inst.timer = setInterval(() => { if (!document.hidden) inst.refresh(); }, EVERY[type] || LOCAL_EVERY);
   return inst;
 }
 
@@ -287,17 +296,22 @@ function fillManager() {
   });
   dlg.replaceChildren(el('div', { class: 'dlg' },
     el('div', { class: 'dlg-head' }, el('h2', { id: 'wdlg-title' }, 'Widgets'), el('button', { class: 'close', 'aria-label': 'Close', onclick: () => dlg.close() }, '✕')),
-    el('p', {}, 'Pick which widgets to show and which side they sit on. On smaller screens they stack above the tiles. Each widget’s gear has its own settings.'),
+    el('p', {}, 'Pick which widgets to show and which side they sit on. On smaller screens they stack above the tiles. A gear on a widget opens its settings.'),
     el('ul', { class: 'wm-list' }, rows),
     el('p', { class: 'note' }, 'Widget choices are saved in this browser and included in Backup. A stock data key is never included.'),
     el('div', { class: 'actions' }, el('button', { class: 'btn primary', onclick: () => dlg.close() }, 'Done'))));
 }
 
-// Another tab (or a restore) changed the settings.
+const refreshLocal = () => Object.values(live).forEach(i => { if (i.local) i.refresh(); });
+
+// Another tab (or a restore) changed the settings, or a tool's data.
 addEventListener('storage', e => {
   if (e.key === KEY || e.key === null) { cfg = load(); render(); Object.values(live).forEach(i => i.refresh()); }
   else if (e.key === STOCK_KEY && live.stocks) live.stocks.refresh();
+  else for (const i of Object.values(live)) if (i.local && LOCAL_KEYS[i.type]?.includes(e.key)) i.refresh();
 });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) live.stocks?.refresh(); });
+// Coming back from a tool's tab, or this page's Quick add changed something.
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { live.stocks?.refresh(); refreshLocal(); } });
+document.addEventListener('dt-data-changed', refreshLocal);
 
 render();

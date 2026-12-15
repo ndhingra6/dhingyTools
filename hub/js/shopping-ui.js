@@ -1,5 +1,5 @@
 // The shopping list page (hub/shopping.html). The logic is in shopping.js.
-import { shoppingSections, asText, loadMine, saveMine, KEY } from './shopping.js';
+import { shoppingSections, asText, loadMine, saveMine } from './shopping.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, attrs = {}, ...kids) => {
@@ -76,4 +76,5 @@ $('clear').onclick = () => { const mine = loadMine(); mine.checked = {}; saveMin
 
 render();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
-addEventListener('storage', e => { if (e.key !== KEY) render(); });
+// Another tab changed a tool, or this list (the home page's Quick add and Running low add to it).
+addEventListener('storage', () => render());

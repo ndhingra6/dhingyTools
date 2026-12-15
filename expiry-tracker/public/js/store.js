@@ -189,6 +189,14 @@ export function createStore(storage = globalThis.localStorage) {
     get state() { return state; },
     get saveError() { return saveError; },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    /** Re-reads storage (another tab, or the home page's Quick add, saved). */
+    reload() {
+      try {
+        const t = storage?.getItem(STORAGE_KEY);
+        state = t ? normalizeState(JSON.parse(t)) : emptyState();
+        listeners.forEach(l => l(state));
+      } catch { /* keep what we have */ }
+    },
     item: id => state.items.find(i => i.id === id) || null,
 
     saveItem(data) {

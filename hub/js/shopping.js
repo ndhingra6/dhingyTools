@@ -43,7 +43,10 @@ export function loadMine(storage = globalThis.localStorage) {
     const raw = JSON.parse(storage?.getItem(KEY) || 'null');
     return {
       checked: raw?.checked && typeof raw.checked === 'object' ? Object.fromEntries(Object.entries(raw.checked).filter(([, v]) => v === true)) : {},
-      extras: Array.isArray(raw?.extras) ? raw.extras.filter(x => x && typeof x.text === 'string' && x.text.trim()).map(x => ({ id: String(x.id || ''), text: x.text.trim().slice(0, 120) })).slice(0, 200) : [],
+      // src: where an item came from when another part of the site added it
+      // (the home page's Running low widget adds "pantry:<item id>").
+      extras: Array.isArray(raw?.extras) ? raw.extras.filter(x => x && typeof x.text === 'string' && x.text.trim())
+        .map(x => ({ id: String(x.id || ''), text: x.text.trim().slice(0, 120), ...(typeof x.src === 'string' && x.src ? { src: x.src.slice(0, 120) } : {}) })).slice(0, 200) : [],
     };
   } catch { return { checked: {}, extras: [] }; }
 }
@@ -79,14 +82,17 @@ function meals(storage, today) {
 function pantry(storage) {
   const s = read(storage, 'pantry:v1', normalizePantry);
   if (!s || !s.items.length) return null;
-  const items = runningLow(s.items).map(it => ({
+  // Items already put under "Added here" (from the home page) aren't listed twice.
+  const added = new Set(loadMine(storage).extras.map(x => x.src).filter(Boolean));
+  const low = runningLow(s.items);
+  const items = low.filter(it => !added.has(`pantry:${it.id}`)).map(it => ({
     key: `pantry:${it.id}`, name: `${emojiFor(it)} ${it.name}`, amount: '',
     note: it.qty === 0 ? `None left (${placeOf(it.place).name.toLowerCase()})` : `${qtyText(it)} left (${placeOf(it.place).name.toLowerCase()})`,
     done: false,
   }));
   return {
     groups: items.length ? [{ title: '', items }] : [],
-    note: items.length ? '' : 'Nothing is running low. Set “Running low at” on an item to see it here.',
+    note: items.length ? '' : low.length ? 'Everything running low is already under “Added here”.' : 'Nothing is running low. Set “Running low at” on an item to see it here.',
   };
 }
 
