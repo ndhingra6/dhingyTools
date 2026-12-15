@@ -1,4 +1,4 @@
-/* Budget Tracker. Shares Subscription Tracker's calm ledger look: cool paper,
+/* Budget Sleuth. Shares Subscription Tracker's calm ledger look: cool paper,
    one accent colour, numbers that line up, and amber/red kept for budgets
    that are nearly or over spent. Four palettes, each light and dark, set on
    <html data-palette data-theme>. */
@@ -521,6 +521,47 @@ dialog.dlg.wide { width: min(820px, calc(100vw - 24px)); }
 .imp > .dlg-head { margin-top: 0; }
 .how .grid2 { margin-top: 10px; }
 
+/* ---------- Savings goals ---------- */
+.goal-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 20px; align-items: start; }
+.goal-fill { background: var(--good); }
+.st-done .goal-fill, .st-good .goal-fill { background: var(--good); }
+.st-behind .goal-fill { background: var(--warn-line); }
+.st-neutral .goal-fill { background: var(--bar); }
+.goal-state { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.goal-state .ico { width: 15px; height: 15px; flex: none; }
+.goal-state.good { color: var(--good); }
+.goal-state.behind { color: var(--warn); }
+.goal-state.neutral { color: var(--muted); font-weight: 500; }
+.goal-actions { margin: 6px 0 0 42px; align-items: flex-start; }
+.goal-history { flex-basis: 100%; }
+.goal-history summary { cursor: pointer; color: var(--muted); font-weight: 600; }
+.history { list-style: none; margin: 6px 0 0; padding: 0; }
+.history li { display: flex; align-items: center; gap: 10px; padding: 4px 0; font-size: .9rem; }
+.history li + li { border-top: 1px dashed var(--border); }
+.history .neg { color: var(--danger); }
+.welcome-art { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 22px; color: var(--accent-ink); background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 75%, white), var(--accent)); }
+
+/* ---------- Subscription Tracker link ---------- */
+.link-card.on { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.link-card > p + * { margin-top: 10px; }
+.link-toggle { margin: 10px 0; }
+.inline-field { margin: 4px 0 8px; }
+.inline-field select { min-height: 38px; }
+
+/* ---------- Year ---------- */
+.plan-figs.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.trend-plot.twelve { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 2px; height: 200px; }
+.trend-col.future { opacity: .45; }
+.table-wrap { overflow-x: auto; }
+.year-table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.year-table th, .year-table td { padding: 8px 6px; text-align: right; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.year-table th:first-child { text-align: left; font-weight: 560; }
+.year-table thead th { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 700; }
+.cell-cat { display: inline-flex; align-items: center; gap: 10px; }
+.trend-table tfoot th, .trend-table tfoot td { font-weight: 700; border-bottom: 0; }
+.loose-income { margin-top: 12px; }
+.txn > .tag { justify-self: end; }
+
 /* ---------- Narrower screens ---------- */
 @media (max-width: 980px) {
   .hero { grid-template-columns: 1fr; gap: 22px; }
@@ -536,7 +577,11 @@ dialog.dlg.wide { width: min(820px, calc(100vw - 24px)); }
   .tabs { grid-column: 1 / -1; grid-row: 2; justify-content: stretch; }
   .tabs a { flex: 1; text-align: center; padding: 7px 8px; }
   main { padding: 18px 14px 48px; }
-  .stats, .plan-figs { grid-template-columns: 1fr 1fr; }
+  .stats, .plan-figs, .plan-figs.four { grid-template-columns: 1fr 1fr; }
+  .tabs { gap: 0; }
+  .tabs a { padding: 7px 4px; font-size: .86rem; }
+  .goal-actions { margin-left: 0; }
+  .trend-plot.twelve .trend-label { font-size: .62rem; }
   .hero { padding: 22px 20px; }
   .perf { margin: 0 -20px; }
   .grid2 { grid-template-columns: minmax(0, 1fr); }
@@ -553,7 +598,7 @@ dialog.dlg.wide { width: min(820px, calc(100vw - 24px)); }
 @media (max-width: 420px) {
   .top-actions .btn span { display: none; }
   .top-actions .btn { padding: 8px 10px; }
-  .stats, .plan-figs { grid-template-columns: 1fr; }
+  .stats, .plan-figs, .plan-figs.four { grid-template-columns: 1fr; }
   .money-in.sm input { width: 100px; }
 }
 @media (prefers-reduced-motion: reduce) {

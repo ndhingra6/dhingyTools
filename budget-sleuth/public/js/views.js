@@ -1,9 +1,11 @@
 // Pages: the month overview, the transaction list and the budgets page.
-import { store, today, money, go, rerender } from './ctx.js';
+import { store, today, money, go, rerender, summary, subscriptions, syncSubscriptions } from './ctx.js';
 import { h, icon, button, plural, toast, catBadge } from './ui.js';
-import { monthSummary, history, shiftMonth, totalBudget, recurringMonthly, averageSpend } from './budget.js';
+import { history, shiftMonth, totalBudget, recurringMonthly, averageSpend, yearSummary, changesVsLastMonth } from './budget.js';
+import { forecast } from './goals.js';
+import { subsMonthly, SUBS_URL } from './subs.js';
 import { fmtDate, fmtMonth, daysBetween, monthKey } from './dates.js';
-import { txnDialog, categoryDialog, recurringDialog } from './forms.js';
+import { txnDialog, categoryDialog, recurringDialog, goalDialog, goalMoveDialog } from './forms.js';
 import { importDialog } from './import.js';
 
 const settings = () => store.state.settings;
@@ -64,7 +66,7 @@ export function overview(params) {
   if (store.isEmpty()) return welcome();
   const ym = ymOk(params.m) || monthKey(t);
   const cur = monthKey(t);
-  const s = monthSummary(store.state, ym, t);
+  const s = summary(ym);
   const overRows = s.rows.filter(r => r.level === 'over');
   const budgetedRows = s.rows.filter(r => r.available != null);
 
@@ -94,7 +96,7 @@ export function overview(params) {
         stat('Income', money(s.income), s.incomeUpcoming ? `+ ${money(s.incomeUpcoming)} still to come` : (s.income ? null : 'None yet'), 'in'),
         stat('Spent', money(s.spent), s.unbudgeted ? `${money(s.unbudgeted)} with no budget` : `${plural(s.count, 'transaction')}`, 'out'),
         s.income
-          ? stat(s.net >= 0 ? 'Saved' : 'Spent more than earned', money(Math.abs(s.net)), s.net >= 0 ? `${Math.round(s.net / s.income * 100)}% of income` : 'Income minus spending', s.net >= 0 ? 'saved' : 'over')
+          ? stat(s.net >= 0 ? 'Saved' : 'Spent more than earned', money(Math.abs(s.net)), s.net >= 0 ? `${Math.round(s.net / s.income * 100)}% of income${s.goalMoves > 0 ? `; ${money(s.goalMoves)} put into goals` : ''}` : 'Income minus spending', s.net >= 0 ? 'saved' : 'over')
           : stat('Saved', '—', 'Add this month’s income to see it', ''))),
 
     overRows.length ? h('section', { class: 'card over-block', 'aria-label': 'Over budget' },
@@ -107,6 +109,8 @@ export function overview(params) {
     h('div', { class: 'cols' },
       budgetsCard(s, ym),
       h('div', { class: 'stack' },
+        changesCard(ym, t),
+        store.state.goals.length ? goalsCard(t) : null,
         trendCard(ym),
         s.upcoming.length ? upcomingCard(s, t) : null,
         recentCard(ym))));
@@ -182,8 +186,10 @@ function upcomingCard(s, t) {
     h('ul', { class: 'txn-rows' }, s.upcoming.map(u => h('li', { class: `txn ${u.kind}` },
       catBadge(store.category(u.categoryId), 'sm'),
       h('span', { class: 'txn-main' },
-        h('button', { type: 'button', class: 'name-link', onclick: () => recurringDialog(u.item) }, u.item.name),
-        h('span', { class: 'muted small' }, `${fmtDate(u.date, t)} · in ${plural(daysBetween(t, u.date), 'day')}`)),
+        u.item.subscription
+          ? h('a', { class: 'name-link', href: SUBS_URL, title: 'From Subscription Tracker' }, u.item.name)
+          : h('button', { type: 'button', class: 'name-link', onclick: () => recurringDialog(u.item) }, u.item.name),
+        h('span', { class: 'muted small' }, `${fmtDate(u.date, t)} · in ${plural(daysBetween(t, u.date), 'day')}${u.item.subscription ? ' · Subscription' : ''}`)),
       h('span', { class: 'txn-amt num' }, `${u.kind === 'income' ? '+' : ''}${money(u.amount)}`)))),
     h('a', { class: 'more-link', href: '#/budgets' }, 'Recurring items', icon('right')));
 }
@@ -329,6 +335,7 @@ export function budgets() {
             h('button', { type: 'button', class: 'icon-btn sm', 'aria-label': `Move ${c.name} down`, disabled: i === expense.length - 1, onclick: () => store.moveCategory(c.id, 1) }, icon('down2'))))))),
 
       h('div', { class: 'stack' },
+        subsLinkCard(t),
         h('section', { class: 'card' },
           cardHead('Recurring', 'repeat', button('Add', { kind: 'small', ico: 'plus', onclick: () => recurringDialog() })),
           h('p', { class: 'muted small pad-x' }, 'Rent, pay and bills that happen every month. Each one adds itself on its day.'),
@@ -354,3 +361,184 @@ function moneySymbol() {
   } catch { return '$'; }
 }
 
+
+// ---------- Subscription Tracker link ----------
+
+function subsLinkCard(t) {
+  const link = store.state.subLink;
+  const subs = subscriptions();
+  const cats = store.state.categories.filter(c => c.kind === 'expense');
+  if (!subs) {
+    return h('section', { class: 'card link-card' },
+      cardHead('Subscription Tracker', 'repeat'),
+      h('p', { class: 'muted small' }, 'Keep your subscriptions in ', h('a', { href: SUBS_URL, target: '_blank', rel: 'noopener' }, 'Subscription Tracker'),
+        ' and they can count in your budget here automatically. It needs to be open in this same browser; nothing has been added there yet.'));
+  }
+  const { count, monthly } = subsMonthly(subs, t);
+  const counted = store.state.txns.filter(x => x.subId && x.date.startsWith(monthKey(t)));
+  return h('section', { class: `card link-card${link.on ? ' on' : ''}` },
+    cardHead('Subscription Tracker', 'repeat', h('a', { class: 'btn small ghost', href: SUBS_URL, target: '_blank', rel: 'noopener' }, h('span', null, 'Open'), icon('external', 'ext'))),
+    h('p', { class: 'small' }, `${plural(count, 'subscription')} charging, about ${money(monthly)} a month.`),
+    h('label', { class: 'check link-toggle' },
+      h('input', { type: 'checkbox', checked: link.on, onchange: e => {
+        store.setSubLink({ on: e.target.checked }, t);
+        const n = e.target.checked ? syncSubscriptions(t) : 0;
+        toast(e.target.checked ? `Subscriptions now count in your budget${n ? `; ${plural(n, 'charge')} from this month added` : ''}` : 'Subscriptions are no longer added. Charges already added stay.');
+      } }),
+      h('span', null, h('strong', null, 'Count them in my budget'), h('br'),
+        h('span', { class: 'muted small' }, 'Each charge is added as spending on its day, starting this month, and charges still to come are set aside.'))),
+    link.on ? field2('Add them to', h('select', { onchange: e => store.setSubLink({ categoryId: e.target.value }, t) },
+      cats.map(c => h('option', { value: c.id, selected: c.id === link.categoryId }, `${c.emoji}  ${c.name}`)))) : null,
+    link.on ? h('p', { class: 'muted small' }, counted.length ? `${plural(counted.length, 'charge')} added this month so far.` : 'No charges this month so far.',
+      store.state.recurring.some(r => subs.some(sb => sb.name.toLowerCase() === r.name.toLowerCase())) ? ' A recurring item here has the same name as a subscription; delete one so it isn’t counted twice.' : '') : null);
+}
+const field2 = (label, control) => h('label', { class: 'field inline-field' }, h('span', { class: 'field-label' }, label), control);
+
+// ---------- Biggest changes ----------
+
+function changesCard(ym, t) {
+  const c = changesVsLastMonth(store.state, ym, t);
+  if (!c.items.length) return null;
+  const prevName = monthName(c.prev).split(' ')[0];
+  return h('section', { class: 'card' },
+    cardHead(`Biggest changes vs ${prevName}`, 'up'),
+    h('p', { class: 'muted small pad-x' }, c.partial
+      ? `This month so far against the first ${plural(c.day, 'day')} of ${prevName}: ${c.total.change > 0 ? 'up' : 'down'} ${money(Math.abs(c.total.change))} in all.`
+      : `Whole months: ${c.total.change > 0 ? 'up' : 'down'} ${money(Math.abs(c.total.change))} in all.`),
+    h('ul', { class: 'txn-rows' }, c.items.map(x => h('li', { class: 'txn' },
+      catBadge(x.cat, 'sm'),
+      h('span', { class: 'txn-main' },
+        h('a', { class: 'name-link', href: `#/transactions?m=${ym}${x.cat ? `&cat=${encodeURIComponent(x.cat.id)}` : '&cat=none'}` }, x.cat?.name || 'No category'),
+        h('span', { class: 'muted small num' }, `${money(x.before)} → ${money(x.now)}`)),
+      h('span', { class: `tag ${x.change > 0 ? 'up' : 'down'}` }, icon(x.change > 0 ? 'up2' : 'down2'),
+        `${x.change > 0 ? '+' : '−'}${money(Math.abs(x.change))}${x.pct != null ? ` (${Math.abs(x.pct)}%)` : ' (new)'}`)))));
+}
+
+// ---------- Savings goals ----------
+
+const MONTH_LONG = ym => new Intl.DateTimeFormat(undefined, { month: 'long', timeZone: 'UTC', ...(ym.slice(0, 4) !== today().slice(0, 4) ? { year: 'numeric' } : {}) })
+  .format(Date.UTC(+ym.slice(0, 4), +ym.slice(5) - 1, 1));
+
+/** "On track for June", "Behind: save $250 a month to make August"… */
+export function goalStatus(g, f) {
+  switch (f.state) {
+    case 'done': return { cls: 'good', ico: 'check', text: 'Reached. Well done!' };
+    case 'on-track': return { cls: 'good', ico: 'check', text: `On track for ${MONTH_LONG(f.finish)}${g.by && f.finish < g.by ? `, ahead of ${MONTH_LONG(g.by)}` : ''}` };
+    case 'no-date': return { cls: 'neutral', ico: 'clock', text: `On track for ${MONTH_LONG(f.finish)} at ${money(f.pace)} a month` };
+    case 'no-pace': return { cls: 'neutral', ico: 'clock', text: 'Add money to see when you’ll get there' };
+    default: return g.by && g.by < monthKey(today())
+      ? { cls: 'behind', ico: 'alert', text: `The ${MONTH_LONG(g.by)} target has passed; ${money(f.left)} to go` }
+      : { cls: 'behind', ico: 'alert', text: `Behind: save ${money(f.needed)} a month to make ${MONTH_LONG(g.by)}${f.finish ? ` (at this pace, ${MONTH_LONG(f.finish)})` : ''}` };
+  }
+}
+
+function goalMeter(g, t, { actions = false } = {}) {
+  const f = forecast(g, t);
+  const st = goalStatus(g, f);
+  return h('li', { class: `goal st-${st.cls}` },
+    h('div', { class: 'meter-top' }, catBadge(g, 'sm'),
+      h('span', { class: 'meter-name' }, actions ? h('button', { type: 'button', class: 'name-link', onclick: () => goalDialog(g) }, g.name) : g.name),
+      h('span', { class: 'meter-amt num' }, money(f.saved), h('span', { class: 'muted' }, ` of ${money(g.target)}`))),
+    h('div', { class: 'meter-track', role: 'img', 'aria-label': `${g.name}: ${money(f.saved)} of ${money(g.target)} saved` },
+      h('span', { class: 'meter-fill goal-fill', style: { width: `${f.pct}%` } })),
+    h('div', { class: 'meter-foot small' },
+      h('span', { class: `goal-state ${st.cls}` }, icon(st.ico), st.text),
+      actions ? null : h('span', { class: 'muted num' }, `${Math.floor(f.pct)}%`)),
+    actions ? h('div', { class: 'row-actions goal-actions' },
+      button('Add money', { kind: 'small soft', ico: 'plus', onclick: () => goalMoveDialog(g, 1) }),
+      f.saved > 0 ? button('Take out', { kind: 'small ghost', onclick: () => goalMoveDialog(g, -1) }) : null,
+      g.moves.length ? h('details', { class: 'goal-history' },
+        h('summary', { class: 'small' }, `History (${g.moves.length})`),
+        h('ul', { class: 'history' }, [...g.moves].reverse().map(m => h('li', null,
+          h('span', { class: 'grow' }, fmtDate(m.date, t), m.note ? h('span', { class: 'muted' }, ` · ${m.note}`) : null),
+          h('span', { class: `num ${m.amount < 0 ? 'neg' : ''}` }, `${m.amount < 0 ? '−' : '+'}${money(Math.abs(m.amount))}`),
+          h('button', { type: 'button', class: 'icon-btn sm', 'aria-label': 'Remove this entry', title: 'Remove', onclick: () => store.removeGoalMove(g.id, m.id) }, icon('x')))))) : null) : null);
+}
+
+function goalsCard(t) {
+  return h('section', { class: 'card' },
+    cardHead('Savings goals', 'piggy'),
+    h('ul', { class: 'meters' }, store.state.goals.map(g => goalMeter(g, t))),
+    h('a', { class: 'more-link', href: '#/goals' }, 'Add money or a new goal', icon('right')));
+}
+
+export function goals() {
+  const t = today();
+  const list = store.state.goals;
+  const total = list.reduce((a, g) => a + forecast(g, t).saved, 0);
+  const target = list.reduce((a, g) => a + g.target, 0);
+  return h('div', { class: 'stack' },
+    h('div', { class: 'page-head' },
+      h('div', null, h('h1', null, 'Savings goals'), h('p', { class: 'muted' }, list.length ? `${money(total)} saved of ${money(target)} across ${plural(list.length, 'goal')}.` : 'Save up for something, and see when you’ll get there.')),
+      h('div', { class: 'row-actions' }, button('New goal', { kind: 'small primary', ico: 'plus', onclick: () => goalDialog() }))),
+    list.length
+      ? h('ul', { class: 'goal-cards' }, list.map(g => h('li', { class: 'card' }, h('ul', { class: 'meters' }, goalMeter(g, t, { actions: true })))))
+      : h('section', { class: 'card empty' },
+        h('span', { class: 'welcome-art' }, icon('piggy')),
+        h('p', null, 'A holiday, an emergency fund, a new laptop: give it a target and, if you like, a month to reach it by.'),
+        button('Make my first goal', { kind: 'primary', ico: 'plus', onclick: () => goalDialog() })),
+    list.length ? h('p', { class: 'muted small' }, 'Forecasts use how much you’ve put in over the last 3 months. Money in goals isn’t counted as spending.') : null);
+}
+
+// ---------- Year ----------
+
+let yearTable = false;
+
+export function year(params) {
+  const t = today();
+  const y = /^\d{4}$/.test(params.y || '') ? Number(params.y) : Number(t.slice(0, 4));
+  const ys = yearSummary(store.state, y, t);
+  const max = Math.max(1, ...ys.months.flatMap(m => [m.income, m.spent]));
+  const cur = Number(t.slice(0, 4));
+  const link = n => `#/year${n === cur ? '' : `?y=${n}`}`;
+  const totalBudgetSoFar = ys.rows.reduce((a, r) => a + (r.budget || 0), 0);
+  return h('div', { class: 'stack' },
+    h('div', { class: 'page-head' },
+      h('div', { class: 'month-switch' },
+        h('a', { class: 'icon-btn bordered', href: link(y - 1), 'aria-label': 'Previous year' }, icon('left')),
+        h('h1', { class: 'month-title' }, String(y)),
+        h('a', { class: 'icon-btn bordered', href: link(y + 1), 'aria-label': 'Next year' }, icon('right')),
+        y !== cur ? h('a', { class: 'btn small ghost', href: link(cur) }, 'This year') : null)),
+    h('section', { class: 'card plan' },
+      h('div', { class: 'plan-figs four' },
+        stat('Income', money(ys.income), ys.monthsCounted ? `${money(ys.avgIncome)} a month on average` : 'Nothing yet', 'in'),
+        stat('Spent', money(ys.spent), ys.monthsCounted ? `${money(ys.avgSpent)} a month on average` : 'Nothing yet', 'out'),
+        stat(ys.net >= 0 ? 'Saved' : 'Spent more than earned', money(Math.abs(ys.net)), ys.rate != null && ys.net >= 0 ? `${ys.rate}% of income` : null, ys.net >= 0 ? 'saved' : 'over'),
+        stat('Budgets so far', money(totalBudgetSoFar), ys.monthsCounted ? `over ${plural(ys.monthsCounted, 'month')}` : null)),
+      ys.best || ys.priciest ? h('p', { class: 'muted small' },
+        ys.best ? ['Best month for saving: ', h('strong', null, monthName(ys.best.ym)), ` (${money(ys.best.income - ys.best.spent)}). `] : null,
+        ys.priciest ? ['Most spent: ', h('strong', null, monthName(ys.priciest.ym)), ` (${money(ys.priciest.spent)}).`] : null) : null),
+    h('section', { class: 'card' },
+      cardHead('Month by month', 'chart',
+        h('button', { type: 'button', class: 'btn small ghost', 'aria-pressed': String(yearTable), onclick: () => { yearTable = !yearTable; rerender(); } },
+          icon(yearTable ? 'chart' : 'table'), h('span', null, yearTable ? 'Chart' : 'Table'))),
+      yearTable
+        ? h('table', { class: 'trend-table num' },
+          h('thead', null, h('tr', null, h('th', null, 'Month'), h('th', null, 'Income'), h('th', null, 'Spent'), h('th', null, 'Saved'))),
+          h('tbody', null, ys.months.filter(m => !m.future || m.income || m.spent).map(m => h('tr', null,
+            h('th', null, h('a', { href: `#/${m.ym === monthKey(t) ? '' : `?m=${m.ym}`}` }, monthName(m.ym))), h('td', null, money(m.income)), h('td', null, money(m.spent)), h('td', null, money(m.income - m.spent))))),
+          h('tfoot', null, h('tr', null, h('th', null, 'Year'), h('td', null, money(ys.income)), h('td', null, money(ys.spent)), h('td', null, money(ys.net)))))
+        : h('div', { class: 'trend' },
+          h('div', { class: 'trend-legend small' }, h('span', null, h('span', { class: 'key s-spent' }), 'Spent'), h('span', null, h('span', { class: 'key s-income' }), 'Income')),
+          h('div', { class: 'trend-plot twelve', role: 'img', 'aria-label': `Income and spending each month of ${y}. Switch to the table for the amounts.` },
+            ys.months.map(m => h('a', { class: `trend-col${m.future ? ' future' : ''}`, href: `#/${m.ym === monthKey(t) ? '' : `?m=${m.ym}`}` },
+              h('span', { class: 'trend-bars' },
+                h('span', { class: 'tbar s-spent', style: { height: `${m.spent / max * 100}%` } }),
+                h('span', { class: 'tbar s-income', style: { height: `${m.income / max * 100}%` } })),
+              h('span', { class: 'trend-tip', role: 'tooltip' }, h('strong', null, monthName(m.ym)),
+                h('span', null, h('span', { class: 'key s-spent' }), `Spent ${money(m.spent)}`),
+                h('span', null, h('span', { class: 'key s-income' }), `Income ${money(m.income)}`)),
+              h('span', { class: 'trend-label' }, shortMonth(m.ym))))))),
+    h('section', { class: 'card' },
+      cardHead('Spending by category', 'target'),
+      ys.rows.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'year-table num' },
+        h('thead', null, h('tr', null, h('th', null, 'Category'), h('th', null, 'Spent'), h('th', null, 'A month'), h('th', null, 'Budget so far'), h('th', null, 'Left or over'))),
+        h('tbody', null, ys.rows.map(r => h('tr', null,
+          h('th', null, h('span', { class: 'cell-cat' }, catBadge(r.cat, 'sm'), r.cat.name)),
+          h('td', null, money(r.spent)), h('td', null, money(r.average)),
+          h('td', null, r.budget == null ? h('span', { class: 'muted' }, '—') : money(r.budget)),
+          h('td', null, r.diff == null ? h('span', { class: 'muted' }, '—') : h('span', { class: `meter-state ${r.diff < 0 ? 'over' : 'ok'}` }, r.diff < 0 ? `Over ${money(-r.diff)}` : `${money(r.diff)} left`)))),
+          ys.uncategorised ? h('tr', null, h('th', null, h('span', { class: 'cell-cat' }, catBadge(null, 'sm'), 'No category')), h('td', null, money(ys.uncategorised)), h('td', null, ''), h('td', null, ''), h('td', null, '')) : null)))
+        : h('p', { class: 'muted pad' }, `Nothing spent in ${y}.`),
+      ys.incomeRows.length ? h('p', { class: 'muted small loose-income' }, 'Income: ', ys.incomeRows.map((r, i) => [i ? ' · ' : '', `${r.cat.emoji} ${r.cat.name} ${money(r.amount)}`])) : null));
+}

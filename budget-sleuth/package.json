@@ -1,5 +1,5 @@
 {
-  "name": "budget-tracker",
+  "name": "budget-sleuth",
   "version": "1.0.0",
   "private": true,
   "description": "A monthly budget by category: spending and income, what's left and what you can spend a day, rollover, recurring items and bank statement import.",
