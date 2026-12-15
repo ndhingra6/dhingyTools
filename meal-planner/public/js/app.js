@@ -72,6 +72,12 @@ import('./occasions.js').then(m => {
   render();
   addEventListener('storage', e => { if (e.key === m.GIFT_KEY || e.key === null) render(); });
 }).catch(err => console.warn('Gift Planner occasions are not available here.', err));
+// What's on hand in Pantry & Freezer (same browser), left off the shopping list.
+import('./pantry.js').then(m => {
+  V.setPantry(m);
+  render();
+  addEventListener('storage', e => { if (e.key === m.PANTRY_KEY || e.key === null) render(); });
+}).catch(err => console.warn('Pantry & Freezer is not available here.', err));
 document.addEventListener('mp-render', render);
 store.subscribe(() => render());
 

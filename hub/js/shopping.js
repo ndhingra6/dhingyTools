@@ -1,6 +1,8 @@
-// One shopping list for every tool: this week's groceries from Meal Planner,
-// gift ideas still to buy from Gift Planner, and filters and parts for home
-// jobs due soon from Home Maintenance Calendar, plus anything you add here.
+// One shopping list for every tool: this week's groceries from Meal Planner
+// (less what Pantry & Freezer says you have), food running low in Pantry &
+// Freezer, gift ideas still to buy from Gift Planner, and filters and parts
+// for home jobs due soon from Home Maintenance Calendar, plus anything you
+// add here.
 // Each tool's own code builds its part, so amounts and aisles match what
 // the tool shows. Ticks and added items are kept by this page (under
 // "dt-shopping"); nothing is changed in the tools. No DOM here.
@@ -8,6 +10,9 @@ import { normalizeState as normalizeMeals } from '../../meal-planner/public/js/s
 import { buildList, groupByAisle } from '../../meal-planner/public/js/grocery.js';
 import { DEFAULT_AISLES } from '../../meal-planner/public/js/ingredients.js';
 import { weekStartOf, weekDays } from '../../meal-planner/public/js/dates.js';
+import { onHandFor } from '../../meal-planner/public/js/pantry.js';
+import { normalizeState as normalizePantry, placeOf } from '../../pantry/public/js/store.js';
+import { runningLow, qtyText, emojiFor } from '../../pantry/public/js/stock.js';
 import { normalizeState as normalizeGifts } from '../../gift-planner/public/js/store.js';
 import { shoppingList } from '../../gift-planner/public/js/lists.js';
 import { region } from '../../gift-planner/public/js/shop.js';
@@ -51,7 +56,8 @@ function meals(storage, today) {
   const planned = weekDays(week).flatMap(date => (s.plan[date] || []).map(m => ({ ...m, date })));
   if (!planned.some(m => m.recipeId)) return { groups: [], note: 'No recipes planned this week.' };
   const marks = s.lists[week] || {};
-  const items = buildList({ recipes: s.recipes, meals: planned, extras: marks.extras || [], settings: s.settings, marks });
+  const onHand = onHandFor(s.settings, storage, today);
+  const items = buildList({ recipes: s.recipes, meals: planned, extras: marks.extras || [], settings: s.settings, marks, onHand });
   const aisles = s.settings.aisleOrder.map(id => DEFAULT_AISLES.find(a => a.id === id)).filter(Boolean);
   const { groups } = groupByAisle(items, aisles);
   return {
@@ -60,10 +66,25 @@ function meals(storage, today) {
       title: `${g.aisle.emoji} ${g.aisle.name}`,
       items: g.items.map(it => ({
         key: `meal:${week}:${it.key}`, name: it.name, amount: it.amount,
-        note: it.uses.map(u => u.label).filter((x, i, a) => a.indexOf(x) === i).join(', '),
+        note: [it.uses.map(u => u.label).filter((x, i, a) => a.indexOf(x) === i).join(', '),
+          it.pantryShort ? `you have ${it.inPantry}` : it.pantryCheck ? `you have ${it.inPantry}: check it's enough` : ''].filter(Boolean).join(' · '),
         done: it.checked,
       })),
     })),
+  };
+}
+
+function pantry(storage) {
+  const s = read(storage, 'pantry:v1', normalizePantry);
+  if (!s || !s.items.length) return null;
+  const items = runningLow(s.items).map(it => ({
+    key: `pantry:${it.id}`, name: `${emojiFor(it)} ${it.name}`, amount: '',
+    note: it.qty === 0 ? `None left (${placeOf(it.place).name.toLowerCase()})` : `${qtyText(it)} left (${placeOf(it.place).name.toLowerCase()})`,
+    done: false,
+  }));
+  return {
+    groups: items.length ? [{ title: '', items }] : [],
+    note: items.length ? '' : 'Nothing is running low. Set “Running low at” on an item to see it here.',
   };
 }
 
@@ -118,6 +139,7 @@ export function shoppingSections(storage = globalThis.localStorage, today = toda
     out.push({ id, name, url, ...part });
   };
   add('meal-planner', 'Groceries for this week', 'meal-planner/public/#/list', safe(() => meals(storage, today)));
+  add('pantry', 'Running low at home', 'pantry/public/#/low', safe(() => pantry(storage)));
   add('gift-planner', 'Gifts to buy', 'gift-planner/public/', safe(() => gifts(storage, today)));
   add('home-maint', 'For the house', 'home-maintenance/public/#/appliances', safe(() => home(storage, today)));
   out.push({
