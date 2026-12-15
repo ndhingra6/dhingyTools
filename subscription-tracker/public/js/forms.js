@@ -3,8 +3,9 @@ import { store, today, money, rerender } from './ctx.js';
 import { h, icon, button, linkButton, openDialog, dialogHead, confirmDialog, field, segmented, toast, downloadFile, monogram, plural } from './ui.js';
 import {
   CYCLES, UNITS, cycleKey, cycleShort, nthCharge, firstIndexFrom, monthlyCost, yearlyCost, myShare, priceOn, cardState, cardEnd,
+  totals, phase, isPaying, lastUsed, worthIt, tracksUsage, USAGE_SKIP_CATEGORIES,
 } from './billing.js';
-import { CATEGORIES, COLORS, STATUS_LABEL, ALERT_WINDOWS, CARD_ALERT_WINDOWS, METHOD_TYPES, colorFor, guessMethodType } from './store.js';
+import { CATEGORIES, COLORS, STATUS_LABEL, ALERT_WINDOWS, CARD_ALERT_WINDOWS, METHOD_TYPES, colorFor, guessMethodType, normalizeUsage } from './store.js';
 import { CURRENCIES, currencySymbol } from './money.js';
 import { fmtDate, fmtMonthOf, relDays, daysBetween, addDays, isISODate, parse } from './dates.js';
 import { PALETTES, getPref, setPref } from './theme.js';
@@ -80,6 +81,20 @@ export function subDialog(existing = null) {
     const url = h('input', { type: 'text', name: 'url', value: s.url, placeholder: 'example.com/account', inputmode: 'url', autocomplete: 'url', spellcheck: 'false' });
     const notes = h('textarea', { name: 'notes', rows: 2, maxlength: 2000, placeholder: 'Plan, login email, how to cancel…' }, s.notes);
     const preview = h('p', { class: 'preview', 'aria-live': 'polite' });
+    const budgetHint = h('p', { class: 'field-hint budget-hint', 'aria-live': 'polite' });
+    const started = h('input', { type: 'date', name: 'started', value: s.started || '', max: t });
+
+    // Worth it? When it was last used, and whether to check it at all.
+    const origLast = existing ? lastUsed(existing) || '' : '';
+    const trackUse = h('input', { type: 'checkbox', checked: existing ? tracksUsage(existing) : true });
+    const usedOn = h('input', { type: 'date', max: t, value: origLast, 'aria-label': 'Last used on' });
+    const usageHint = h('span', { class: 'field-hint' });
+    const usageBox = h('div', { class: 'field usage-box' },
+      h('span', { class: 'field-label' }, 'Last used'),
+      h('div', { class: 'usage-line' }, usedOn,
+        button('Today', { kind: 'small', ico: 'check', onclick: () => { usedOn.value = t; update(); } }),
+        h('label', { class: 'check small' }, trackUse, h('span', null, 'Check whether I use it'))),
+      usageHint);
     const tile = h('span', { class: 'tile-slot' });
     const sym = currencySymbol(settings().currency);
 
@@ -158,6 +173,7 @@ export function subDialog(existing = null) {
 
     const trialField = field('Free trial ends', trialEnd, `You’ll get an alert ${settings().alertDays} days before. The first charge is assumed on this day.`);
     const nextField = field('Next payment', next, 'A past payment date works too: it rolls forward on its own.');
+    const startedField = field('Paying since', started, 'Optional. For the spending trend; leave empty if it’s been a while.');
     const amountField = field('Price', h('div', { class: 'money-in' }, h('span', { class: 'cur' }, sym), amount));
     const statusSeg = segmented(['active', 'trial', 'paused', 'cancelled'].map(k => [k, STATUS_LABEL[k]]), status, v => { status = v; update(); }, { label: 'Status' });
 
@@ -166,6 +182,16 @@ export function subDialog(existing = null) {
       trialField.hidden = !isTrial;
       trialEnd.required = isTrial;
       nextField.hidden = isTrial;
+      startedField.hidden = isTrial;
+      usageBox.hidden = !existing || isTrial || status === 'cancelled';
+      usedOn.disabled = !trackUse.checked;
+      if (existing) {
+        const w = worthIt({ ...existing, usage: normalizeUsage(getUsage().usage) }, t);
+        usageHint.textContent = !trackUse.checked ? 'Not checked: it won’t appear in “Worth it?”.'
+          : !w || w.level === 'unknown' ? 'Mark when you last used it, so unused plans stand out on the overview.'
+            : w.cpu?.perUse != null ? `${money(w.cpu.perUse)} a use over the last ${w.cpu.days} days (${plural(w.cpu.uses, 'day')} used).`
+              : w.cpu ? `Not used in the last ${w.cpu.days} days: it cost ${money(w.cpu.cost)} in that time.` : '';
+      }
       amountField.querySelector('.field-label').textContent = isTrial ? 'Price after the trial' : 'Price';
       customRow.hidden = cycle.value !== 'custom';
       if (!colorPicked) color = colorFor(name.value || 'x');
@@ -213,12 +239,34 @@ export function subDialog(existing = null) {
         text = `${yours}${costs} · next payment ${fmtDate(n, t)} (${relDays(daysBetween(t, n))})`;
       }
       preview.textContent = text;
+
+      // How this plan sits against the monthly budget.
+      const budget = settings().budget;
+      const was = existing && isPaying(phase(existing, t)) ? monthlyCost(existing) : 0;
+      const counts = status === 'active' && price > 0;
+      const after = totals(store.state.subs, t).monthly - was + (counts ? monthlyCost(per) : 0);
+      budgetHint.hidden = !budget || !counts;
+      if (budget && counts) {
+        budgetHint.textContent = after > budget + 0.005
+          ? `With this plan, your subscriptions cost ${money(after)} a month: ${money(after - budget)} over your ${money(budget)} budget.`
+          : `With this, your plans cost ${money(after)} a month: ${money(budget - after)} left of your ${money(budget)} budget.`;
+        budgetHint.className = `field-hint budget-hint${after > budget + 0.005 ? ' warn' : ''}`;
+      }
+    }
+    /** The usage record the dialog would save. */
+    function getUsage() {
+      const u = existing?.usage || { since: '', days: [], skip: null };
+      let days = u.days;
+      const v = usedOn.value;
+      if (isISODate(v) && v <= t && v !== origLast) days = [...days.filter(d => d < v), v];
+      const skip = trackUse.checked ? (USAGE_SKIP_CATEGORIES.includes(category.value) ? false : null) : true;
+      return { usage: { since: u.since, days, skip } };
     }
     let lastColor = null;
     function drawSwatchesIfNeeded() { if (lastColor !== color) { lastColor = color; drawSwatches(); } }
 
     for (const el of [name, amount, every, next, trialEnd, people, mine]) el.addEventListener('input', update);
-    for (const el of [cycle, unit, shared, record]) el.addEventListener('change', update);
+    for (const el of [cycle, unit, shared, record, trackUse, usedOn, category]) el.addEventListener('change', update);
     shared.addEventListener('change', () => { if (shared.checked) people.focus(); });
     cycle.addEventListener('change', () => { if (cycle.value === 'custom') every.focus(); });
 
@@ -241,6 +289,8 @@ export function subDialog(existing = null) {
         anchor: isTrial ? trialEnd.value : unchanged ? s.anchor : (isISODate(next.value) ? next.value : t),
         trialEnd: isTrial ? trialEnd.value : s.trialEnd,
         category: category.value, methodId, share: getShare(), priceChanges,
+        started: isTrial ? s.started || '' : started.value,
+        ...(existing ? getUsage() : {}),
         url: url.value, notes: notes.value, color,
       };
       const saved = store.saveSub(data, t);
@@ -262,13 +312,15 @@ export function subDialog(existing = null) {
         amountField,
         field('Billed', h('div', { class: 'stack-sm' }, cycle, customRow))),
       recordBox,
-      trialField, nextField,
+      trialField, h('div', { class: 'grid2' }, nextField, startedField),
       h('label', { class: 'check share-toggle' }, shared, h('span', null, icon('users'), 'Shared plan: split the cost with others')),
       shareBox,
       preview,
+      budgetHint,
       h('div', { class: 'grid2' },
         field('Category', category),
         h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'Paid with'), method, methodHint)),
+      usageBox,
       field('Manage or cancel link', url, 'Where you go to change or cancel the plan. Shown with the trial alert.'),
       field('Notes', notes),
       existing ? historyBox : null,
@@ -399,6 +451,9 @@ export function settingsDialog({ openImport } = {}) {
           field('Trial alerts', h('select', { onchange: e => store.setSettings({ alertDays: Number(e.target.value) }) },
             ALERT_WINDOWS.map(n => h('option', { value: n, selected: n === st.alertDays }, `${n} day${n === 1 ? '' : 's'} before it ends`))))),
         h('div', { class: 'grid2' },
+          field('Monthly budget', h('div', { class: 'money-in' }, h('span', { class: 'cur' }, currencySymbol(st.currency)),
+            h('input', { type: 'text', inputmode: 'decimal', value: st.budget ?? '', placeholder: 'No limit', 'aria-label': 'Monthly budget', onchange: e => store.setSettings({ budget: readPrice(e.target.value) || null }) })),
+            'A limit for all your subscriptions together. Leave empty for none.'),
           field('Card expiry warnings', h('select', { onchange: e => store.setSettings({ cardAlertDays: Number(e.target.value) }) },
             CARD_ALERT_WINDOWS.map(n => h('option', { value: n, selected: n === st.cardAlertDays }, `${n} days before it expires`)))),
           h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Week starts on'),

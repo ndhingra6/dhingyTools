@@ -62,7 +62,7 @@ export function colorFor(name) {
 }
 
 export function defaultSettings() {
-  return { currency: 'USD', alertDays: 7, upcomingDays: 30, weekStart: 0, cardAlertDays: 60 };
+  return { currency: 'USD', alertDays: 7, upcomingDays: 30, weekStart: 0, cardAlertDays: 60, budget: null };
 }
 export function emptyState() {
   return { version: 1, subs: [], methods: [], settings: defaultSettings() };
@@ -113,6 +113,21 @@ export function normalizePriceChanges(list) {
   return out.sort((a, b) => a.date.localeCompare(b.date)).slice(-60);
 }
 
+/**
+ * When you used a plan: days (sorted, one entry per day), since (the day you
+ * started marking use) and skip (true: never check it; false: always check
+ * it; null: go by its category).
+ */
+export function normalizeUsage(u) {
+  if (!u || typeof u !== 'object') return null;
+  const days = [...new Set((Array.isArray(u.days) ? u.days : []).filter(isISODate))].sort().slice(-400);
+  let since = isISODate(u.since) ? u.since : '';
+  if (days.length && (!since || days[0] < since)) since = days[0];
+  const skip = u.skip === true ? true : u.skip === false ? false : null;
+  if (!since && skip == null) return null;
+  return { since, days, skip };
+}
+
 export function normalizeSub(s, today = todayISO(), methodIds) {
   const name = str(s?.name, 80) || 'Subscription';
   let status = STATUSES.includes(s?.status) ? s.status : 'active';
@@ -132,6 +147,8 @@ export function normalizeSub(s, today = todayISO(), methodIds) {
     category: CATEGORIES[s?.category] ? s.category : 'other',
     methodId: methodIds ? (methodIds.has(methodId) ? methodId : '') : methodId,
     share: normalizeShare(s?.share),
+    started: isISODate(s?.started) ? s.started : '',
+    usage: normalizeUsage(s?.usage),
     priceChanges: normalizePriceChanges(s?.priceChanges),
     url: cleanUrl(s?.url),
     notes: str(s?.notes, 2000),
@@ -151,6 +168,7 @@ export function normalizeSettings(raw) {
     upcomingDays: pick(UPCOMING_WINDOWS, raw?.upcomingDays, d.upcomingDays),
     weekStart: Number(raw?.weekStart) === 1 ? 1 : 0,
     cardAlertDays: pick(CARD_ALERT_WINDOWS, raw?.cardAlertDays, d.cardAlertDays),
+    budget: amount(raw?.budget) || null,
   };
 }
 
@@ -196,15 +214,15 @@ export function sampleState(today = todayISO()) {
   ];
   const raw = [
     { name: 'Streamly Premium', amount: 17.99, unit: 'month', anchor: d(5), category: 'streaming', methodId: 'visa', url: 'https://example.com/account',
-      priceChanges: [{ date: m(-9), from: 15.49, to: 17.99 }] },
+      priceChanges: [{ date: m(-9), from: 15.49, to: 17.99 }], usage: { days: [d(-1), d(-3), d(-4), d(-8), d(-12), d(-15), d(-20), d(-26), d(-33), d(-41)] } },
     { name: 'Tunebox Family', amount: 16.99, unit: 'month', anchor: d(12), category: 'music', methodId: 'visa',
       share: { people: 4, iPay: true }, notes: 'Shared with Sam, Priya and Jo. They pay me back each month.',
-      priceChanges: [{ date: m(-3), from: 14.99, to: 16.99 }] },
-    { name: 'CloudVault 2 TB', amount: 9.99, unit: 'month', anchor: d(2), category: 'cloud', methodId: 'apple' },
-    { name: 'The Daily Ledger', amount: 4, unit: 'week', anchor: d(3), category: 'news', methodId: 'mc', notes: 'Digital only. Ask about the student rate.' },
+      priceChanges: [{ date: m(-3), from: 14.99, to: 16.99 }], usage: { since: d(-80), days: [d(0), d(-1), d(-2), d(-5), d(-6), d(-9), d(-13)] } },
+    { name: 'CloudVault 2 TB', amount: 9.99, unit: 'month', anchor: d(2), category: 'cloud', methodId: 'apple', started: m(-4) },
+    { name: 'The Daily Ledger', amount: 4, unit: 'week', anchor: d(3), category: 'news', methodId: 'mc', notes: 'Digital only. Ask about the student rate.', usage: { since: d(-120), days: [d(-75), d(-96)] } },
     { name: 'Family phone plan', amount: 70, unit: 'month', anchor: d(20), category: 'phone', methodId: 'bank', share: { people: 2, iPay: true } },
-    { name: 'Arcade Club', amount: 9.99, unit: 'month', anchor: d(25), category: 'gaming', methodId: 'paypal', share: { people: 2, mine: 5, iPay: false }, notes: 'Alex pays; I send $5.' },
-    { name: 'Domain renewal', amount: 18, unit: 'year', anchor: d(9), category: 'software', methodId: 'visa', notes: 'Personal website.' },
+    { name: 'Arcade Club', amount: 9.99, unit: 'month', anchor: d(25), category: 'gaming', methodId: 'paypal', share: { people: 2, mine: 5, iPay: false }, notes: 'Alex pays; I send $5.', usage: { since: d(-90), days: [d(-40), d(-52), d(-70)] } },
+    { name: 'Domain renewal', amount: 18, unit: 'year', anchor: d(9), category: 'software', methodId: 'visa', notes: 'Personal website.', usage: { skip: true } },
     { name: 'Car insurance', amount: 540, every: 6, unit: 'month', anchor: d(41), category: 'insurance', methodId: 'bank',
       priceChanges: [{ date: m(-5), from: 486, to: 540 }] },
     { name: 'Password manager', amount: 35.88, unit: 'year', anchor: d(150), category: 'software', methodId: 'visa',
@@ -289,6 +307,20 @@ export function createStore(storage = globalThis.localStorage) {
       const changes = sub.priceChanges.filter(c => c.date !== date);
       return this.saveSub({ ...sub, amount: next, priceChanges: [...changes, { date, from: sub.amount, to: next }] });
     },
+    /** Marks a day you used it (today by default). Returns the usage before, for undo. */
+    markUsed(id, date = todayISO()) {
+      const sub = state.subs.find(x => x.id === id);
+      if (!sub || !isISODate(date)) return undefined;
+      const before = sub.usage;
+      const u = sub.usage || { since: '', days: [], skip: null };
+      this.saveSub({ ...sub, usage: { ...u, days: [...u.days, date], skip: u.skip === true ? false : u.skip } });
+      return before;
+    },
+    /** Replaces the usage record (undo, or choosing whether to check it). */
+    setUsage(id, usage) {
+      const sub = state.subs.find(x => x.id === id);
+      return sub ? this.saveSub({ ...sub, usage }) : null;
+    },
     /** Removes one; returns what undo needs. */
     removeSub(id) {
       return commit(s => {
@@ -352,7 +384,8 @@ export function createStore(storage = globalThis.localStorage) {
       commit(s => Object.assign(s, next));
       return next.subs.length;
     },
-    loadSample(today) { commit(s => Object.assign(s, sampleState(today), { settings: s.settings })); },
+    /** Loads the sample list, with a sample budget if none is set. */
+    loadSample(today) { commit(s => Object.assign(s, sampleState(today), { settings: s.settings.budget ? s.settings : { ...s.settings, budget: 225 } })); },
     clear() { commit(s => Object.assign(s, emptyState(), { settings: s.settings })); },
   };
 }
