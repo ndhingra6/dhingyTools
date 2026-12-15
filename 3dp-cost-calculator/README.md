@@ -3,6 +3,8 @@
 What a 3D print really costs. It's a static web app with no build step, no server and no dependencies. Everything is saved in your browser.
 
 - **Cost of a print:** enter the grams and print time from your slicer. It adds up the **filament** (grams × spool price ÷ spool weight), the **electricity** (printer watts × hours × your price per kWh) and **machine wear** (the printer's price spread over its expected life in hours, plus upkeep per hour for nozzles, belts and so on). A bar and a table show what each part costs and its share.
+- **Read your slicer file:** drop a G-code file, or a Bambu Studio sliced project (`.gcode.3mf`, or a `.3mf` saved after slicing), anywhere on the page or press **Open file**. It fills in the grams for each filament, the print time and a name. Bambu Studio files bring every plate (pick one or all), each AMS slot's colour and type, the filament prices set in the slicer, and the objects on the plate (which can count as pieces). Each slicer filament is matched to one of yours by material and colour, or added as a new one. Works with Bambu Studio, OrcaSlicer, PrusaSlicer (text G-code), Cura and Simplify3D. The file is read in the browser and never uploaded.
+- **Customer quote:** press **Customer quote** in the calculator (or on a saved print) for a clean, numbered quote with your prices, never your costs. Add your name, contact details, terms, tax and how long quotes are valid; edit any line, add lines, shipping and a discount; then print it, save it as a PDF, copy it as text for an email, or send it from your phone.
 - **Print time the way you'd type it:** `3h 25m`, `3:25`, `205m` or `2.5` (hours) all work.
 - **Failed-print buffer:** adds a share (10% to start) of the filament, power and wear to cover prints that fail.
 - **Your time and extra parts:** finishing time (supports, sanding, packing) at your hourly rate, and parts added afterwards like magnets or inserts.
@@ -23,6 +25,11 @@ npm run serve        # http://localhost:8080
 
 On GitHub Pages it's served from `3dp-cost-calculator/public/`.
 
+## Getting the file from your slicer
+
+- **Bambu Studio:** slice the plate, then File › Export › Export plate sliced file (`.gcode.3mf`). A project saved after slicing (`.3mf`) works too and has every plate.
+- **OrcaSlicer, PrusaSlicer, Cura, Simplify3D:** slice, then export the G-code. In PrusaSlicer, turn off binary G-code (Printer Settings › General) first.
+
 ## How the numbers work
 
 - **Filament** = Σ grams × (spool price ÷ grams on the spool).
@@ -40,12 +47,15 @@ Everything is saved in your browser's localStorage under `3dp-cost:v1`. Nothing 
 ## Development
 
 ```sh
-npm test             # unit tests: the cost maths, reading print times, the data store, CSV export
+npm test             # unit tests: the cost maths, reading print times and slicer files, quotes, the data store, CSV export
 ```
 
 Layout:
 
 - `public/js/cost.js`: the cost maths and reading print times
+- `public/js/slicer.js`: reading G-code and Bambu Studio .3mf files (a small zip reader using the browser's DecompressionStream)
+- `public/js/quote.js`: quote totals and the plain-text quote
+- `public/js/import.js`, `quoteview.js`: the slicer file dialog and the quote page
 - `public/js/store.js`: the data model and validation, saved to localStorage
 - `public/js/files.js`: the spreadsheet (CSV) export
 - `public/js/money.js`, `ui.js`, `icons.js`: shared with Budget Sleuth

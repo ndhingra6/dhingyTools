@@ -1,11 +1,13 @@
 // 3DP Cost Calculator: routing, the page shell and redraws.
 import { store, today, go } from './ctx.js';
 import * as V from './views.js';
+import { quotePage } from './quoteview.js';
 import { settingsDialog } from './forms.js';
+import { acceptDrops } from './import.js';
 import { h, toast, downloadFile } from './ui.js';
 
 const view = document.getElementById('view');
-const TITLES = { calculator: 'Calculator', prints: 'Saved prints', gear: 'Printers & filaments' };
+const TITLES = { calculator: 'Calculator', prints: 'Saved prints', quote: 'Customer quote', gear: 'Printers & filaments' };
 
 function route() {
   const name = location.hash.replace(/^#\/?/, '').split(/[/?]/)[0] || 'calculator';
@@ -16,6 +18,7 @@ function build(name) {
   switch (name) {
     case 'prints': return V.prints();
     case 'gear': return V.gear();
+    case 'quote': return quotePage();
     default: return V.calculator();
   }
 }
@@ -71,6 +74,9 @@ document.getElementById('backup-btn').addEventListener('click', () => {
   downloadFile(`3dp-costs-${today()}.json`, store.exportJSON());
   toast('Backup downloaded');
 });
+
+// A slicer file dropped anywhere on the page fills in the calculator.
+acceptDrops(document.body);
 
 render();
 document.documentElement.classList.add('ready');

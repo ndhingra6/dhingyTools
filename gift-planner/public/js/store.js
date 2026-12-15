@@ -4,6 +4,8 @@
 import { parseISO, isISODate, isMonthDay, nextBirthday, daysUntil, todayISO, addYears, addDays, nextOccasionDate } from './dates.js';
 import { REGIONS } from './shop.js';
 import { addressOf } from './atlas.js';
+import { myCost } from './spending.js';
+import { normalize } from './ideas.js';
 
 export const STORAGE_KEY = 'gift-planner:v1';
 export const STATUSES = ['idea', 'ordered', 'bought', 'wrapped', 'given'];
@@ -35,8 +37,22 @@ const amount = v => {
 };
 
 export function emptyState() {
-  return { version: 1, people: [], occasions: [], gifts: [], settings: { region: 'us', leadDays: DEFAULT_LEAD_DAYS } };
+  return { version: 1, people: [], occasions: [], gifts: [], exchanges: [], received: [], wrap: { have: [], extra: [] }, settings: { region: 'us', leadDays: DEFAULT_LEAD_DAYS } };
 }
+
+const birthYear = v => {
+  const n = Math.round(Number(v));
+  return v !== '' && v != null && Number.isFinite(n) && n >= 1900 && n <= new Date().getFullYear() + 1 ? n : null;
+};
+const strList = (v, max, len = 200) => {
+  const out = [];
+  const seen = new Set();
+  for (const raw of Array.isArray(v) ? v : []) {
+    const t = str(raw, len);
+    if (t && !seen.has(t.toLowerCase())) { seen.add(t.toLowerCase()); out.push(t); }
+  }
+  return out.slice(-max);
+};
 
 // ---------- Validation (used for every save and for imported files) ----------
 
@@ -59,6 +75,8 @@ export function normalizePerson(p, i = 0) {
     interests: normalizeInterests(p?.interests),
     budget: amount(p?.budget),
     notes: str(p?.notes, 2000),
+    birthYear: birthYear(p?.birthYear),
+    dismissed: strList(p?.dismissed, 500).map(normalize).filter(Boolean),
     color: /^#[0-9a-f]{6}$/i.test(p?.color || '') ? p.color : PERSON_COLORS[i % PERSON_COLORS.length],
     atlasId: str(p?.atlasId, 80),
     address: p?.atlasId ? addressOf(p?.address) : null,
@@ -96,9 +114,64 @@ export function normalizeGift(g, peopleIds, occasionIds) {
     arrivesBy: isISODate(g?.arrivesBy) ? g.arrivesBy : '',
     leadDays: days(g?.leadDays),
     post: g?.post === true,
+    givenOn: isISODate(g?.givenOn) ? g.givenOn : '',
+    store: str(g?.store, 60),
+    ...shareFields(g),
     source: ['manual', 'suggestion', 'live'].includes(g?.source) ? g.source : 'manual',
     createdAt: str(g?.createdAt, 40) || new Date().toISOString(),
     updatedAt: str(g?.updatedAt, 40) || new Date().toISOString(),
+  };
+}
+
+/** Other people chipping in on a gift, and who paid the shop. */
+function shareFields(g) {
+  const shares = (Array.isArray(g?.shares) ? g.shares : [])
+    .map(x => ({ name: str(x?.name, 60), amount: amount(x?.amount), settled: x?.settled === true }))
+    .filter(x => x.name)
+    .slice(0, 12);
+  const paidBy = shares.find(x => x.name.toLowerCase() === str(g?.paidBy, 60).toLowerCase())?.name || '';
+  return { shares, paidBy, mySettled: !!paidBy && g?.mySettled === true };
+}
+
+export function normalizeExchange(x) {
+  const seen = new Set();
+  const participants = (Array.isArray(x?.participants) ? x.participants : [])
+    .map(p => ({ id: str(p?.id, 80) || uid(), name: str(p?.name, 60), personId: str(p?.personId, 80) }))
+    .filter(p => p.name && !seen.has(p.id) && seen.add(p.id))
+    .slice(0, 60);
+  const ids = new Set(participants.map(p => p.id));
+  const couples = (Array.isArray(x?.couples) ? x.couples : [])
+    .filter(c => Array.isArray(c) && c.length === 2 && ids.has(c[0]) && ids.has(c[1]) && c[0] !== c[1])
+    .map(c => [c[0], c[1]]);
+  let draw = null;
+  if (x?.draw && typeof x.draw === 'object') {
+    const entries = Object.entries(x.draw).filter(([g, r]) => ids.has(g) && ids.has(r));
+    if (entries.length === participants.length) draw = Object.fromEntries(entries);
+  }
+  return {
+    id: str(x?.id, 80) || uid(),
+    name: str(x?.name, 80) || 'Secret Santa',
+    date: isISODate(x?.date) ? x.date : '',
+    budget: amount(x?.budget),
+    participants, couples,
+    avoidRepeat: x?.avoidRepeat !== false,
+    draw,
+    drawnAt: draw ? str(x?.drawnAt, 40) : '',
+    createdAt: str(x?.createdAt, 40) || new Date().toISOString(),
+  };
+}
+
+export function normalizeReceived(r, peopleIds, occasionIds) {
+  return {
+    id: str(r?.id, 80) || uid(),
+    from: str(r?.from, 80) || 'Someone',
+    personId: peopleIds.has(r?.personId) ? r.personId : '',
+    occasionId: occasionIds.has(r?.occasionId) ? r.occasionId : '',
+    item: str(r?.item, 200),
+    date: isISODate(r?.date) ? r.date : todayISO(),
+    thankedOn: isISODate(r?.thankedOn) ? r.thankedOn : '',
+    how: ['card', 'note', 'message', 'call', 'in person'].includes(r?.how) ? r.how : '',
+    notes: str(r?.notes, 1000),
   };
 }
 
@@ -115,7 +188,10 @@ export function normalizeState(raw) {
     .filter(g => g.personId);
   const regionKey = REGIONS[raw.settings?.region] ? raw.settings.region : 'us';
   const leadDays = days(raw.settings?.leadDays) ?? DEFAULT_LEAD_DAYS;
-  return { version: 1, people, occasions, gifts, settings: { region: regionKey, leadDays } };
+  const exchanges = (Array.isArray(raw.exchanges) ? raw.exchanges : []).map(normalizeExchange);
+  const received = (Array.isArray(raw.received) ? raw.received : []).map(r => normalizeReceived(r, pIds, oIds));
+  const wrap = { have: strList(raw.wrap?.have, 60, 60), extra: strList(raw.wrap?.extra, 30, 60) };
+  return { version: 1, people, occasions, gifts, exchanges, received, wrap, settings: { region: regionKey, leadDays } };
 }
 
 // ---------- Money and progress ----------
@@ -140,7 +216,7 @@ export function occasionSummary(state, occasion, now = new Date()) {
     const person = state.people.find(p => p.id === r.personId);
     const gifts = state.gifts.filter(g => g.occasionId === occasion.id && g.personId === r.personId);
     const paid = gifts.filter(g => PAID.has(g.status));
-    const spent = paid.reduce((s, g) => s + (g.price ?? 0), 0);
+    const spent = paid.reduce((s, g) => s + myCost(g), 0);
     const planned = gifts.filter(g => g.status === 'idea').reduce((s, g) => s + giftAmount(g), 0);
     const budget = budgetFor(state, occasion, r.personId);
     const covered = paid.length > 0;
@@ -259,7 +335,7 @@ export function sampleState(now = new Date()) {
       { id: ids.maya, name: 'Maya', relationship: 'Partner', birthday: md(48), interests: ['Pottery', 'Coffee', 'Hiking'], budget: 100, notes: 'Ring size 6. Loves earthy colors; no more mugs!', color: PERSON_COLORS[0] },
       { id: ids.dev, name: 'Dev', relationship: 'Brother', birthday: md(19), interests: ['Board games', 'Cooking', 'Running'], budget: 75, notes: 'Shoe size 10.5.', color: PERSON_COLORS[1] },
       { id: ids.nana, name: 'Nana', relationship: 'Grandmother', birthday: md(140), interests: ['Gardening', 'Tea', 'Crosswords'], budget: 60, notes: 'Prefers large print.', color: PERSON_COLORS[2] },
-      { id: ids.leo, name: 'Leo', relationship: 'Nephew (8)', birthday: md(230), interests: ['Dinosaurs', 'Lego', 'Space'], budget: 50, notes: '', color: PERSON_COLORS[3] },
+      { id: ids.leo, name: 'Leo', relationship: 'Nephew', birthYear: y - 9, birthday: md(230), interests: ['Dinosaurs', 'Lego', 'Space'], budget: 50, notes: '', color: PERSON_COLORS[3] },
     ],
     occasions: [xmas, vday, lastXmas],
     gifts: [
@@ -273,6 +349,23 @@ export function sampleState(now = new Date()) {
       { personId: ids.leo, occasionId: xmas.id, title: 'Glow-in-the-dark dinosaur skeleton kit', price: 32, status: 'ordered', arrivesBy: offset(xmas.date, -4) },
       { personId: ids.nana, occasionId: xmas.id, title: 'Large-print crossword collection', price: 18, status: 'ordered', arrivesBy: offset(xmas.date, 3), notes: 'Shipping from overseas.' },
       { personId: ids.maya, occasionId: lastXmas.id, title: 'Wool hiking socks', price: 22, status: 'given' },
+      { personId: ids.maya, occasionId: lastXmas.id, title: 'Ceramic pour-over coffee set', price: 48, status: 'given' },
+      { personId: ids.dev, occasionId: lastXmas.id, title: 'Chef\'s knife', price: 65, status: 'given' },
+      { personId: ids.nana, occasionId: null, title: 'Digital photo frame', price: 120, status: 'given', givenOn: `${y - 1}-${String(now.getMonth() + 1).padStart(2, '0')}-01`, shares: [{ name: 'Dev', amount: 60, settled: true }] },
+      { personId: ids.nana, occasionId: xmas.id, title: 'Cosy cashmere wrap', price: 90, status: 'bought', store: 'Nordstrom', shares: [{ name: 'Dev', amount: 30 }, { name: 'Priya', amount: 30 }] },
+      { personId: ids.leo, occasionId: xmas.id, title: 'Space Lego set', price: 60, status: 'bought', store: 'Target', paidBy: 'Dev', shares: [{ name: 'Dev', amount: 30 }] },
+      { personId: ids.dev, occasionId: null, title: 'Trail running vest', estimate: [50, 90], status: 'idea', store: 'REI' },
+      { personId: ids.maya, occasionId: xmas.id, title: 'Linen apron for the pottery studio', estimate: [30, 45], status: 'idea', store: 'Etsy' },
+    ],
+    exchanges: [{
+      name: `Family Secret Santa ${y}`, date: xmas.date, budget: 40,
+      participants: [{ id: 'me', name: 'Me' }, { id: 'maya', name: 'Maya', personId: ids.maya }, { id: 'dev', name: 'Dev', personId: ids.dev }, { id: 'priya', name: 'Priya' }, { id: 'nana', name: 'Nana', personId: ids.nana }],
+      couples: [['me', 'maya'], ['dev', 'priya']],
+    }],
+    received: [
+      { from: 'Nana', personId: ids.nana, occasionId: lastXmas.id, item: 'Hand-knitted scarf', date: lastXmas.date, thankedOn: `${y}-01-03`, how: 'card' },
+      { from: 'Aunt Rita', item: 'Cookbook', date: addDays(todayISO(now), -20) },
+      { from: 'Dev', personId: ids.dev, item: 'Concert tickets', date: addDays(todayISO(now), -6) },
     ],
     settings: { region: 'us', leadDays: DEFAULT_LEAD_DAYS },
   };
@@ -353,6 +446,8 @@ export function createStore(storage = globalThis.localStorage) {
         s.people = s.people.filter(p => p.id !== id);
         s.gifts = s.gifts.filter(g => g.personId !== id);
         s.occasions.forEach(o => { o.recipients = o.recipients.filter(r => r.personId !== id); });
+        s.received.forEach(r => { if (r.personId === id) r.personId = ''; });
+        s.exchanges.forEach(x => x.participants.forEach(p => { if (p.personId === id) p.personId = ''; }));
       });
     },
 
@@ -368,6 +463,7 @@ export function createStore(storage = globalThis.localStorage) {
       commit(s => {
         s.occasions = s.occasions.filter(o => o.id !== id);
         s.gifts.forEach(g => { if (g.occasionId === id) g.occasionId = null; });
+        s.received.forEach(r => { if (r.occasionId === id) r.occasionId = ''; });
       });
     },
     /** Copies an occasion one year on, with the same people and budgets. */
@@ -384,6 +480,7 @@ export function createStore(storage = globalThis.localStorage) {
         const i = s.gifts.findIndex(g => g.id === data.id);
         const g = normalizeGift({ ...(i >= 0 ? s.gifts[i] : {}), ...data, updatedAt: new Date().toISOString() }, people(), occasions());
         if (!g.personId) return null;
+        if (g.status === 'given' && !g.givenOn && !g.occasionId) g.givenOn = todayISO();
         if (i >= 0) s.gifts[i] = g; else s.gifts.push(g);
         return g;
       });
@@ -393,6 +490,78 @@ export function createStore(storage = globalThis.localStorage) {
       if (g && STATUSES.includes(status)) this.saveGift({ ...g, status });
     },
     removeGift(id) { commit(s => { s.gifts = s.gifts.filter(g => g.id !== id); }); },
+
+    /** Shared gifts: mark one person's share as paid back to you (or not). */
+    settleShare(giftId, name, settled = true) {
+      commit(s => {
+        const g = s.gifts.find(x => x.id === giftId);
+        const sh = g?.shares.find(x => x.name === name);
+        if (sh) sh.settled = settled;
+      });
+    },
+    /** Shared gifts: mark that you've paid back whoever paid the shop. */
+    settleMine(giftId, settled = true) {
+      commit(s => { const g = s.gifts.find(x => x.id === giftId); if (g?.paidBy) g.mySettled = settled; });
+    },
+
+    /** "Not for them": hides a suggestion for this person. */
+    dismissIdea(personId, title) {
+      commit(s => {
+        const p = s.people.find(x => x.id === personId);
+        const t = normalize(title);
+        if (p && t && !p.dismissed.includes(t)) p.dismissed.push(t);
+      });
+    },
+    restoreIdea(personId, title) {
+      commit(s => { const p = s.people.find(x => x.id === personId); if (p) p.dismissed = p.dismissed.filter(t => t !== normalize(title)); });
+    },
+    restoreAllIdeas(personId) {
+      commit(s => { const p = s.people.find(x => x.id === personId); if (p) p.dismissed = []; });
+    },
+
+    // Secret Santa
+    exchange: id => (state.exchanges || []).find(x => x.id === id) || null,
+    saveExchange(data) {
+      return commit(s => {
+        const i = s.exchanges.findIndex(x => x.id === data.id);
+        const x = normalizeExchange({ ...(i >= 0 ? s.exchanges[i] : {}), ...data });
+        if (i >= 0) s.exchanges[i] = x; else s.exchanges.push(x);
+        return x;
+      });
+    },
+    removeExchange(id) { commit(s => { s.exchanges = s.exchanges.filter(x => x.id !== id); }); },
+
+    // Thank-you notes
+    saveReceived(data) {
+      return commit(s => {
+        const i = s.received.findIndex(r => r.id === data.id);
+        const r = normalizeReceived({ ...(i >= 0 ? s.received[i] : {}), ...data }, people(), occasions());
+        if (i >= 0) s.received[i] = r; else s.received.push(r);
+        return r;
+      });
+    },
+    setThanked(id, thankedOn, how) {
+      commit(s => {
+        const r = s.received.find(x => x.id === id);
+        if (r) { r.thankedOn = thankedOn || ''; if (how !== undefined) r.how = how; }
+      });
+    },
+    removeReceived(id) { commit(s => { s.received = s.received.filter(r => r.id !== id); }); },
+
+    // Wrapping checklist
+    toggleSupply(name, have) {
+      commit(s => {
+        s.wrap.have = s.wrap.have.filter(x => x !== name);
+        if (have) s.wrap.have.push(name);
+      });
+    },
+    addSupply(name) {
+      const t = str(name, 60);
+      if (!t) return;
+      commit(s => { if (![...s.wrap.extra].some(x => x.toLowerCase() === t.toLowerCase())) s.wrap.extra.push(t); });
+    },
+    removeSupply(name) { commit(s => { s.wrap.extra = s.wrap.extra.filter(x => x !== name); s.wrap.have = s.wrap.have.filter(x => x !== name); }); },
+    resetSupplies() { commit(s => { s.wrap.have = []; }); },
 
     setRegion(key) { commit(s => { s.settings.region = REGIONS[key] ? key : 'us'; }); },
     setLeadDays(n) { commit(s => { s.settings.leadDays = days(n) ?? DEFAULT_LEAD_DAYS; }); },
