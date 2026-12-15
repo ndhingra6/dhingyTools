@@ -221,7 +221,7 @@ export function importDialog() {
       const before = updates.map(([, p]) => structuredClone(store.sub(p.match.id)));
       const added = store.addSubs(chosen.map(([c, p]) => ({
         name: p.name.trim() || c.name, amount: c.amount, every: c.every, unit: c.unit,
-        anchor: c.last, status: 'active', category: p.category, methodId,
+        anchor: c.last, started: c.first, status: 'active', category: p.category, methodId,
         priceChanges: c.varies ? [] : c.priceChanges,
         notes: `Found in a bank statement as “${c.descriptions.at(-1)}”.${c.varies ? ` The amount changes: ${money(c.min)} to ${money(c.max)}.` : ''}`,
       })), t);

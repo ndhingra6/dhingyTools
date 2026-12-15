@@ -5,12 +5,14 @@ import {
   phase, isPaying, nextCharge, lastCharge, monthlyCost, yearlyCost, cycleLabel, cycleShort, isBigCycle,
   totals, upcoming, dueSummary, chargesInRange, trialAlerts, endedTrials,
   myShare, fullYearlyCost, priceTrend, priceRises, cardAlerts, cardEnd,
+  monthlySpend, budgetStatus, worthIt, worthItList, IDLE_DAYS,
 } from './billing.js';
 import { CATEGORIES, STATUS_LABEL, UPCOMING_WINDOWS } from './store.js';
-import { fmtDate, fmtMonth, fmtMonthOf, relDays, daysBetween, monthGrid, weekdayNames, parse, toISO, daysInMonth, addMonths } from './dates.js';
+import { fmtDate, fmtMonth, fmtMonthOf, fmtMonthShort, relDays, daysBetween, monthGrid, weekdayNames, parse, toISO, daysInMonth, addMonths, isISODate } from './dates.js';
 import { subDialog, methodDialog } from './forms.js';
 import { importDialog } from './import.js';
 import { trialReminderICS } from './files.js';
+import { currencySymbol } from './money.js';
 
 const settings = () => store.state.settings;
 const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'subscription';
@@ -156,6 +158,8 @@ export function overview() {
           ? stat('Saved by cancelling', money(tot.savedYearly), `a year, from ${plural(tot.cancelled, 'cancelled plan')}`, 'saved')
           : stat('Paused', String(tot.paused), tot.paused ? 'Not counted in your totals' : 'None paused'))),
 
+    budgetCard(subs, t, tot),
+
     laterTrials.length ? h('p', { class: 'later-trials' }, icon('clock'),
       h('span', null, `Also on a free trial: `, laterTrials.map((s, i) => [i ? ', ' : '', h('button', { type: 'button', class: 'name-link', onclick: () => editSub(s.id) }, s.name), ` (ends ${fmtDate(s.trialEnd, t)})`]))) : null,
 
@@ -172,9 +176,189 @@ export function overview() {
           h('span', null, due.trialCount ? 'Total due, not counting trials' : 'Total due'), h('strong', { class: 'num' }, money(due.amount))) : null,
         h('a', { class: 'more-link', href: '#/calendar' }, 'Open the calendar', icon('right'))),
       breakdownCard(subs, t, tot)),
+    worthCard(subs, t),
     rises.length || sharedSubs.length ? h('div', { class: 'cols2' },
       rises.length ? risesCard(rises, t) : null,
       sharedSubs.length ? sharedCard(sharedSubs, t, tot) : null) : null);
+}
+
+// ---------- Budget and trend ----------
+
+const PAST_MONTHS = 11;
+const AHEAD_MONTHS = 6;
+let budgetEditing = false;
+
+/** A money input for the monthly limit; saves on Enter or blur. */
+function budgetInput(current, { autofocus } = {}) {
+  const save = el => {
+    const v = el.value.trim();
+    const n = Number(v.replace(',', '.').replace(/[^\d.]/g, ''));
+    const next = v && Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
+    budgetEditing = false;
+    if (next !== (settings().budget ?? null)) {
+      store.setSettings({ budget: next });
+      toast(next ? `Monthly budget set to ${money(next)}` : 'Monthly budget removed');
+    } else rerender();
+  };
+  return h('form', { class: 'budget-form', onsubmit: e => { e.preventDefault(); save(e.target.querySelector('input')); } },
+    h('label', { class: 'money-in sm' }, h('span', { class: 'sr' }, 'Monthly budget'), h('span', { class: 'cur', 'aria-hidden': 'true' }, currencySymbol(settings().currency)),
+      h('input', { type: 'text', inputmode: 'decimal', value: current ?? '', placeholder: '0.00', 'data-key': 'budget', autofocus })),
+    button(current ? 'Save' : 'Set limit', { kind: 'small primary', type: 'submit' }));
+}
+
+/** The monthly limit, and spending month by month: the last year and the months ahead. */
+function budgetCard(subs, t, tot) {
+  const budget = settings().budget;
+  const st = budgetStatus(tot.monthly, budget);
+  const months = monthlySpend(subs, addMonths(t, -PAST_MONTHS).slice(0, 7), PAST_MONTHS + 1 + AHEAD_MONTHS, t);
+  const past = months.filter(m => m.past);
+  const avg = past.length ? past.reduce((n, m) => n + m.amount, 0) / past.length : 0;
+  const overMonths = budget ? months.filter(m => m.amount > budget + 0.005) : [];
+  const peak = months.reduce((a, m) => (m.amount > a.amount ? m : a), months[0]);
+  const scaleMax = Math.max(peak.amount, budget || 0, 1) * 1.08;
+  const pctOf = v => `${Math.min(100, (v / scaleMax) * 100)}%`;
+
+  let head;
+  if (!budget || budgetEditing) {
+    head = h('div', { class: 'budget-set' },
+      h('p', null, budget ? 'Change your monthly limit, or clear it to remove it.' : 'Set a monthly limit for subscriptions to see how close you are.'),
+      budgetInput(budget, { autofocus: budgetEditing }),
+      budgetEditing ? button('Cancel', { kind: 'small ghost', onclick: () => { budgetEditing = false; rerender(); } }) : null);
+  } else {
+    const tone = st.over ? 'over' : st.pct >= 0.9 ? 'near' : 'ok';
+    head = h('div', { class: `budget-meter ${tone}` },
+      h('div', { class: 'budget-line' },
+        h('p', null, h('strong', { class: 'num' }, money(tot.monthly)), h('span', { class: 'muted' }, ` of your ${money(budget)} monthly budget`)),
+        h('p', { class: `budget-left ${tone}` },
+          st.over ? [icon('alert'), ` ${money(-st.left)} over`] : tone === 'near' ? [icon('alert'), ` ${money(st.left)} left`] : [icon('check'), ` ${money(st.left)} left`])),
+      h('div', { class: 'meter', role: 'meter', 'aria-label': 'Budget used', 'aria-valuemin': 0, 'aria-valuemax': Math.round(budget), 'aria-valuenow': Math.round(tot.monthly), 'aria-valuetext': `${Math.round(st.pct * 100)}% used` },
+        h('span', { class: 'meter-fill', style: { width: `${Math.min(100, st.pct * 100)}%` } })),
+      h('p', { class: 'muted small' }, st.over
+        ? `Your plans cost ${Math.round(st.pct * 100)}% of your limit. The “Worth it?” list below shows the ones you use least.`
+        : `${Math.round(st.pct * 100)}% used, averaged over the year: yearly and other plans count as their monthly share.`));
+  }
+
+  const label = m => `${fmtMonth(...[m.start.slice(0, 4), m.start.slice(5, 7)].map(Number))}: ${money(m.amount)} in ${plural(m.count, 'payment')}`
+    + (budget ? (m.amount > budget + 0.005 ? `, ${money(m.amount - budget)} over budget` : `, ${money(budget - m.amount)} under budget`) : '')
+    + (m.top.length ? `. Biggest: ${m.top.slice(0, 3).map(x => `${x.sub.name} ${money(x.amount)}`).join(', ')}` : '')
+    + (m.past ? '' : m.current ? ' (this month)' : ' (expected)');
+
+  const chart = h('div', { class: 'trend', role: 'img', 'aria-label': `Spending by month from ${fmtMonthOf(months[0].start, t)} to ${fmtMonthOf(months.at(-1).start, t)}. See the table below for the figures.` },
+    h('div', { class: 'trend-bars' }, months.map((m, i) => {
+      const over = budget && m.amount > budget + 0.005;
+      // On a phone only every other month is labelled, counting from this one.
+      const odd = (i - PAST_MONTHS) % 2 !== 0;
+      return h('div', { class: `trend-col${m.past ? ' past' : m.current ? ' current' : ' ahead'}${over ? ' over' : ''}${odd ? ' x-odd' : ''}`, tabindex: 0, 'aria-label': label(m) },
+        h('div', { class: 'trend-plot' },
+          budget ? h('span', { class: 'trend-budget', style: { bottom: pctOf(budget) }, 'aria-hidden': 'true' },
+            m === months.at(-1) ? h('span', null, money(budget, { round: true })) : null) : null,
+          over ? h('span', { class: 'trend-flag', style: { bottom: pctOf(m.amount) }, 'aria-hidden': 'true' }, icon('alert')) : null,
+          h('span', { class: 'trend-bar', style: { height: m.amount ? `max(3px, ${pctOf(m.amount)})` : '0' } })),
+        h('span', { class: 'trend-x', 'aria-hidden': 'true' }, fmtMonthShort(m.start), m.start.slice(5, 7) === '01' || m === months[0] ? h('small', null, m.start.slice(0, 4)) : null),
+        h('span', { class: 'trend-tip', role: 'tooltip' }, label(m)));
+    })));
+
+  const table = h('details', { class: 'trend-table' },
+    h('summary', null, 'Show as a table'),
+    h('table', null,
+      h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Month'), h('th', { scope: 'col' }, 'Payments'), h('th', { scope: 'col', class: 'num' }, 'Spent'), budget ? h('th', { scope: 'col', class: 'num' }, 'Against budget') : null)),
+      h('tbody', null, months.map(m => h('tr', { class: m.current ? 'current' : '' },
+        h('th', { scope: 'row' }, fmtMonthOf(m.start, t), m.past ? '' : m.current ? ' (now)' : ' (expected)'),
+        h('td', null, String(m.count)),
+        h('td', { class: 'num' }, money(m.amount)),
+        budget ? h('td', { class: `num${m.amount > budget + 0.005 ? ' over' : ''}` }, m.amount > budget + 0.005 ? `${money(m.amount - budget)} over` : `${money(budget - m.amount)} under`) : null)))));
+
+  return h('section', { class: 'card budget-card', 'aria-label': 'Budget and spending over time' },
+    cardHead('Budget and trend', 'piggy',
+      budget && !budgetEditing ? button('Change limit', { kind: 'small ghost', ico: 'edit', onclick: () => { budgetEditing = true; rerender(); } }) : null),
+    h('div', { class: 'pad-x' }, head),
+    h('div', { class: 'trend-wrap' },
+      h('div', { class: 'trend-legend muted small' },
+        h('span', null, h('i', { class: 'key past' }), 'Paid'),
+        h('span', null, h('i', { class: 'key ahead' }), 'Expected'),
+        budget ? h('span', null, h('i', { class: 'key line' }), 'Monthly budget') : null),
+      chart),
+    h('p', { class: 'muted small pad-x trend-note' },
+      `Average over the last ${plural(past.length, 'month')}: `, h('strong', { class: 'num' }, money(avg)), '. ',
+      budget ? (overMonths.length ? `${plural(overMonths.length, 'month')} ${overMonths.length === 1 ? 'goes' : 'go'} over the limit, mostly from bills that come once or twice a year. ` : 'Every month stays within the limit. ') : '',
+      'Past months assume your plans were running as they are now, with recorded price changes and cancellations. Set “Paying since” on a plan to stop it counting earlier.'),
+    table);
+}
+
+// ---------- Worth it? ----------
+
+let showAllWorth = false;
+const WORTH_PREVIEW = 6;
+const WORTH_TAG = {
+  idle: ['warn', 'alert', w => `Not used in ${plural(w.daysSince, 'day')}`],
+  fading: ['soon', 'clock', w => `Not used in ${plural(w.daysSince, 'day')}`],
+  unknown: ['', null, () => 'Not checked yet'],
+  new: ['', 'clock', w => `Checking for ${plural(w.daysSince, 'day')}`],
+  used: ['down', 'check', w => (w.daysSince === 0 ? 'Used today' : w.daysSince === 1 ? 'Used yesterday' : `Used ${plural(w.daysSince, 'day')} ago`)],
+};
+
+/** "Not used in 75 days", as a tag, for plans going unused. */
+export function worthTag(w, { all = false } = {}) {
+  if (!w || (!all && w.level !== 'idle' && w.level !== 'fading')) return null;
+  const [tone, ico, text] = WORTH_TAG[w.level];
+  return h('span', { class: `tag ${tone}`.trim() }, ico ? icon(ico) : null, text(w));
+}
+
+export function markUsed(sub, date = today()) {
+  const before = store.markUsed(sub.id, date);
+  if (before === undefined) return;
+  toast(date === today() ? `Marked ${sub.name} as used today` : `${sub.name}: last used ${fmtDate(date, today(), { year: true })}`,
+    { action: 'Undo', onAction: () => store.setUsage(sub.id, before) });
+}
+export function skipUsage(sub) {
+  const before = sub.usage;
+  store.setUsage(sub.id, { ...(sub.usage || { since: '', days: [] }), skip: true });
+  toast(`${sub.name} won’t be checked for use`, { action: 'Undo', onAction: () => store.setUsage(sub.id, before) });
+}
+
+/** A date box for "I last used it on…". */
+function lastUsedInput(sub, t) {
+  return h('label', { class: 'last-used' }, h('span', { class: 'muted small' }, 'or last used on'), h('span', { class: 'sr' }, ` (${sub.name})`),
+    h('input', { type: 'date', max: t, value: '', title: 'Pick the day you last used it', onchange: e => { if (isISODate(e.target.value) && e.target.value <= t) markUsed(sub, e.target.value); } }));
+}
+
+/** Plans you pay for, least used first, with cost per use. */
+function worthCard(subs, t) {
+  const { rows, unused, unusedMonthly } = worthItList(subs, t);
+  if (!rows.length) return null;
+  const unknown = rows.filter(r => r.w.level === 'unknown').length;
+  const shown = showAllWorth ? rows : rows.slice(0, WORTH_PREVIEW);
+  return h('section', { class: 'card worth-card', 'aria-labelledby': 'worth-h' },
+    h('div', { class: 'card-head' }, h('h2', { id: 'worth-h' }, icon('sparkle'), 'Worth it?'), h('span', { class: 'spacer' })),
+    h('p', { class: 'muted small pad-x' }, unused.length
+      ? [h('strong', { class: 'worth-sum' }, `${plural(unused.length, 'plan')} you haven’t used in a month ${unused.length === 1 ? 'costs' : 'cost'} ${money(unusedMonthly)} a month (${money(unusedMonthly * 12)} a year).`), ' Cancel the ones you don’t miss.']
+      : unknown === rows.length
+        ? 'Mark when you last used each plan. Ones you haven’t touched in a month stand out here as ones to cancel.'
+        : 'Tap “Used today” when you use a plan. Its cost per use drops the more you use it; plans you stop using stand out here.'),
+    h('ul', { class: 'worth-rows' }, shown.map(({ sub, w }) => {
+      const cpu = w.cpu;
+      const per = cpu?.perUse != null
+        ? [h('strong', { class: 'num' }, money(cpu.perUse)), h('span', { class: 'muted small' }, ` a use · used ${plural(cpu.uses, 'day')} of the last ${cpu.days}`)]
+        : cpu ? [h('strong', { class: 'num' }, money(cpu.cost)), h('span', { class: 'muted small' }, ` for no use in ${cpu.days} days`)]
+          : [h('span', { class: 'muted small' }, `${money(monthlyCost(sub))}/mo`)];
+      const stale = w.level === 'idle' || w.level === 'fading';
+      return h('li', { class: `worth-row lv-${w.level}` },
+        monogram(sub, 'sm'),
+        h('span', { class: 'grow worth-main' },
+          h('button', { type: 'button', class: 'name-link', onclick: () => editSub(sub.id) }, sub.name),
+          h('span', { class: 'muted small' }, w.last ? `Last used ${fmtDate(w.last, t, { weekday: false })}` : w.level === 'unknown' ? 'When did you last use it?' : 'No use marked yet')),
+        worthTag(w, { all: true }),
+        h('span', { class: 'worth-cpu' }, per),
+        h('span', { class: 'row-actions' },
+          button('Used today', { kind: 'small', ico: 'check', disabled: w.last === t, onclick: () => markUsed(sub) }),
+          lastUsedInput(sub, t),
+          stale && sub.url ? linkButton('Cancel it', sub.url, { kind: 'small', external: true }) : null,
+          stale ? button('I cancelled it', { kind: 'small ghost', onclick: () => cancelSub(sub) }) : null,
+          w.level === 'unknown' ? button('Don’t check', { kind: 'small ghost', title: 'For plans you pay for but don’t “use”, like insurance', onclick: () => skipUsage(sub) }) : null));
+    })),
+    rows.length > WORTH_PREVIEW ? h('button', { type: 'button', class: 'show-more', onclick: () => { showAllWorth = !showAllWorth; rerender(); } },
+      showAllWorth ? 'Show fewer' : `Show all ${rows.length} plans`) : null,
+    h('p', { class: 'muted small pad-x worth-note' }, `Cost per use is what the plan cost you over the last 30 to 90 days, divided by the days you used it. Insurance, phone, home and finance plans aren’t checked unless you mark a use. After ${IDLE_DAYS} days unused a plan is flagged as one to cancel.`));
 }
 
 /** Cards that run out soon, with the subscriptions still charged to them. */
@@ -338,10 +522,13 @@ const FILTERS = [
   ['current', 'Current', p => isPaying(p) || p === 'trial'],
   ['trial', 'Free trials', p => p === 'trial' || p === 'trial-ended'],
   ['paused', 'Paused', p => p === 'paused'],
+  ['unused', 'Not used lately', (p, s, t) => isPaying(p) && ['idle', 'fading'].includes(worthIt(s, t)?.level)],
   ['cancelled', 'Cancelled', p => p === 'cancelled'],
   ['all', 'All', () => true],
 ];
-const SORTS = [['next', 'Next payment'], ['cost', 'Cost, highest first'], ['name', 'Name'], ['category', 'Category']];
+const SORTS = [['next', 'Next payment'], ['cost', 'Cost, highest first'], ['use', 'Cost per use, highest first'], ['name', 'Name'], ['category', 'Category']];
+/** For sorting: cost per use, with unused plans (no uses) above all. */
+const perUseRank = (s, t) => { const c = worthIt(s, t)?.cpu; return c ? (c.perUse ?? 1e12 + c.cost) : -1; };
 
 export function subscriptions() {
   const t = today();
@@ -349,19 +536,20 @@ export function subscriptions() {
   if (!subs.length) return welcome();
   const test = FILTERS.find(f => f[0] === list.filter)[2];
   const q = list.q.trim().toLowerCase();
-  let rows = subs.filter(s => test(phase(s, t)));
+  let rows = subs.filter(s => test(phase(s, t), s, t));
   if (q) rows = rows.filter(s => [s.name, CATEGORIES[s.category], methodName(s), s.notes, s.share ? 'shared' : ''].some(v => v.toLowerCase().includes(q)));
   const nextOf = s => nextCharge(s, t) || '9999';
   const by = {
     next: (a, b) => nextOf(a).localeCompare(nextOf(b)) || a.name.localeCompare(b.name),
     cost: (a, b) => monthlyCost(b) - monthlyCost(a) || a.name.localeCompare(b.name),
+    use: (a, b) => perUseRank(b, t) - perUseRank(a, t) || monthlyCost(b) - monthlyCost(a) || a.name.localeCompare(b.name),
     name: (a, b) => a.name.localeCompare(b.name),
     category: (a, b) => CATEGORIES[a.category].localeCompare(CATEGORIES[b.category]) || monthlyCost(b) - monthlyCost(a),
   }[list.sort];
   rows.sort(by);
 
   const tot = totals(rows, t);
-  const counts = Object.fromEntries(FILTERS.map(([k, , f]) => [k, subs.filter(s => f(phase(s, t))).length]));
+  const counts = Object.fromEntries(FILTERS.map(([k, , f]) => [k, subs.filter(s => f(phase(s, t), s, t)).length]));
   const summary = list.filter === 'cancelled'
     ? (rows.length ? `You’re saving ${money(tot.savedYearly)} a year by cancelling ${rows.length === 1 ? 'this' : 'these'}.` : '')
     : tot.paying || tot.trials
@@ -376,7 +564,7 @@ export function subscriptions() {
         h('label', { class: 'search' }, icon('search'), h('span', { class: 'sr' }, 'Search'),
           h('input', { type: 'search', placeholder: 'Search', value: list.q, 'data-key': 'search', oninput: e => { list.q = e.target.value; rerender(); } })))),
     h('div', { class: 'toolbar' },
-      segmented(FILTERS.map(([k, label]) => [k, `${label} ${counts[k]}`]), list.filter, v => { list.filter = v; rerender(); }, { label: 'Show' }),
+      segmented(FILTERS.filter(([k]) => k !== 'unused' || counts.unused || list.filter === 'unused').map(([k, label]) => [k, `${label} ${counts[k]}`]), list.filter, v => { list.filter = v; rerender(); }, { label: 'Show' }),
       h('label', { class: 'inline-select' }, h('span', { class: 'muted small' }, 'Sort'),
         h('select', { onchange: e => { list.sort = e.target.value; rerender(); } }, SORTS.map(([k, label]) => h('option', { value: k, selected: k === list.sort }, label))))),
     rows.length
@@ -412,7 +600,7 @@ function subRow(s, t) {
       h('span', { class: 'muted small' }, [CATEGORIES[s.category], methodName(s)].filter(Boolean).join(' · '))),
     h('span', { class: 'sub-price' }, priceLine),
     h('span', { class: 'sub-when' }, when),
-    h('span', { class: 'sub-status' }, live ? riseTag(s, t) : null, statusPill(s, t), s.url ? h('span', { class: 'has-link', title: 'Has a manage or cancel link' }, icon('external')) : null)));
+    h('span', { class: 'sub-status' }, live ? riseTag(s, t) : null, isPaying(p) ? worthTag(worthIt(s, t)) : null, statusPill(s, t), s.url ? h('span', { class: 'has-link', title: 'Has a manage or cancel link' }, icon('external')) : null)));
 }
 
 // ---------- Calendar ----------

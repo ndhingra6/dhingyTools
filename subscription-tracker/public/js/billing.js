@@ -341,3 +341,145 @@ export function cardAlerts(methods, subs, today, windowDays = 60) {
   }
   return out.sort((a, b) => a.daysLeft - b.daysLeft);
 }
+
+// ---------- Spending over time ----------
+
+/**
+ * Charge dates from start to end, including ones before the anchor: a plan
+ * is assumed to have been running before its anchor date, back to when it
+ * started (`started`, or the end of its free trial when it had one).
+ * Paused plans have none; cancelled ones stop the day they were cancelled;
+ * a plan still in its free trial has no past.
+ */
+export function chargesWithHistory(s, start, end) {
+  if (s.status === 'paused') return [];
+  const out = chargesBetween(s, start, end);
+  if (start >= s.anchor || s.status === 'trial') return out;
+  let cut = end;
+  if (s.status === 'cancelled') {
+    if (!s.cancelledOn) return out;
+    const lastDay = addDays(s.cancelledOn, -1);
+    if (lastDay < cut) cut = lastDay;
+  }
+  const from = [start, s.started || '', s.trialEnd || ''].reduce((a, b) => (b > a ? b : a));
+  const before = [];
+  for (let k = -1; before.length < 400; k--) {
+    const d = nthCharge(s.anchor, s.every, s.unit, k);
+    if (d < from) break;
+    if (d <= cut) before.push(d);
+  }
+  return [...before.reverse(), ...out];
+}
+
+/**
+ * What you pay in each calendar month (your share of shared plans, at the
+ * price on the day), from `fromMonth` ('YYYY-MM') for `count` months.
+ * Plans still in a free trial are left out: they may never charge.
+ * Each month: { month, start, end, amount, count, past, current, top }
+ * where top is the biggest charges, largest first.
+ */
+export function monthlySpend(subs, fromMonth, count, today) {
+  const months = [];
+  for (let i = 0; i < count; i++) {
+    const start = addMonths(`${fromMonth}-01`, i);
+    const { y, m } = parse(start);
+    const end = toISO(y, m, daysInMonth(y, m));
+    months.push({ month: start.slice(0, 7), start, end, amount: 0, count: 0, past: end < today, current: start <= today && today <= end, top: [] });
+  }
+  if (!months.length) return months;
+  const first = months[0].start, last = months.at(-1).end;
+  const index = new Map(months.map(mo => [mo.month, mo]));
+  for (const s of subs) {
+    if (phase(s, today) === 'trial') continue;
+    for (const date of chargesWithHistory(s, first, last)) {
+      const mo = index.get(date.slice(0, 7));
+      const amt = myShare(s, priceOn(s, date));
+      mo.amount += amt;
+      mo.count++;
+      mo.top.push({ sub: s, date, amount: amt });
+    }
+  }
+  for (const mo of months) {
+    mo.amount = Math.round(mo.amount * 100) / 100;
+    mo.top.sort((a, b) => b.amount - a.amount || a.sub.name.localeCompare(b.sub.name));
+  }
+  return months;
+}
+
+/** Where the monthly total stands against a budget, or null with no budget. */
+export function budgetStatus(monthly, budget) {
+  if (!budget) return null;
+  return { budget, monthly, left: budget - monthly, over: monthly > budget + 0.005, pct: monthly / budget };
+}
+
+// ---------- Worth it? ----------
+
+/** Categories you pay for rather than "use": not checked unless you say so. */
+export const USAGE_SKIP_CATEGORIES = ['insurance', 'phone', 'home', 'finance'];
+export const FADING_DAYS = 30;
+export const IDLE_DAYS = 60;
+
+/** Whether a plan is checked for use: by choice, or by its category. */
+export function tracksUsage(s) {
+  if (s.usage?.skip != null) return !s.usage.skip;
+  return !!s.usage?.days?.length || !USAGE_SKIP_CATEGORIES.includes(s.category);
+}
+
+/** The last day you used it, or null. */
+export const lastUsed = s => s.usage?.days?.at(-1) || null;
+
+/**
+ * Cost per use over the last 30 to 90 days (since you started marking use,
+ * at least 30 days so a single day doesn't skew it). perUse is null when it
+ * wasn't used at all in that time.
+ */
+export function costPerUse(s, today) {
+  const since = s.usage?.since;
+  if (!since) return null;
+  const days = Math.min(90, Math.max(30, daysBetween(since, today) + 1));
+  const from = addDays(today, -(days - 1));
+  const uses = (s.usage.days || []).filter(d => d >= from && d <= today).length;
+  const cost = (yearlyCost(s) * days) / 365;
+  return { days, uses, cost, perUse: uses ? cost / uses : null };
+}
+
+/**
+ * Is it worth it? level is
+ *   unknown  you haven't said when you last used it
+ *   new      you started checking less than 30 days ago and haven't used it yet
+ *   used     used in the last 30 days
+ *   fading   not used for 30 to 59 days
+ *   idle     not used for 60 days or more: a plan to cancel
+ * null when the plan isn't checked for use.
+ */
+export function worthIt(s, today) {
+  if (!tracksUsage(s)) return null;
+  const last = lastUsed(s);
+  const since = s.usage?.since;
+  if (!since) return { level: 'unknown', last: null, daysSince: null, cpu: null };
+  const ref = last && last <= today ? last : since;
+  const daysSince = Math.max(0, daysBetween(ref, today));
+  const level = !last && daysSince < FADING_DAYS ? 'new' : daysSince >= IDLE_DAYS ? 'idle' : daysSince >= FADING_DAYS ? 'fading' : 'used';
+  return { level, last, daysSince, cpu: costPerUse(s, today) };
+}
+
+const LEVEL_ORDER = { idle: 0, fading: 1, unknown: 2, new: 3, used: 4 };
+
+/**
+ * Plans you pay for that are checked for use, least worth it first: unused
+ * the longest, then not checked yet, then by cost per use. unusedMonthly is
+ * what the idle and fading ones cost a month.
+ */
+export function worthItList(subs, today) {
+  const rows = subs
+    .filter(s => isPaying(phase(s, today)))
+    .map(s => ({ sub: s, w: worthIt(s, today) }))
+    .filter(r => r.w);
+  rows.sort((a, b) => LEVEL_ORDER[a.w.level] - LEVEL_ORDER[b.w.level]
+    || (b.w.daysSince ?? 0) - (a.w.daysSince ?? 0)
+    || (b.w.cpu?.perUse ?? 0) - (a.w.cpu?.perUse ?? 0)
+    || monthlyCost(b.sub) - monthlyCost(a.sub)
+    || a.sub.name.localeCompare(b.sub.name));
+  const unused = rows.filter(r => r.w.level === 'idle' || r.w.level === 'fading');
+  return { rows, unused, unusedMonthly: unused.reduce((n, r) => n + monthlyCost(r.sub), 0) };
+}

@@ -60,7 +60,7 @@ const TOOLS = [
              <circle cx="45" cy="43" r="13" fill="#f4a261" stroke="var(--surface)" stroke-width="2"/>
              <path d="M39.6 41.5a5.8 5.8 0 0 1 10-2.6M50.4 44.5a5.8 5.8 0 0 1-10 2.6M49.8 35.4v3.6h-3.6M40.2 50.6V47h3.6" stroke="var(--surface)" stroke-width="2.4"/>
            </svg>`,
-    description: "Keep every recurring charge in one place. Import a bank or card statement (CSV) to find the subscriptions you've forgotten, or add them by hand, and see when each renews, what you spend a month and a year, and where the money goes. Free trials get a \"cancel before the trial ends\" alert with a countdown, a link to the cancel page and a calendar reminder. Price rises are flagged (\"up 16% since March\"), shared family plans count only your share, and the wallet warns when a card is about to expire and which subscriptions use it. There's also a month calendar of payments, and spreadsheet (CSV) and calendar (.ics) exports.",
+    description: "Keep every recurring charge in one place. Import a bank or card statement (CSV) to find the subscriptions you've forgotten, or add them by hand, and see when each renews, what you spend a month and a year, and where the money goes. Free trials get a \"cancel before the trial ends\" alert with a countdown, a link to the cancel page and a calendar reminder. Price rises are flagged (\"up 16% since March\"), shared family plans count only your share, and the wallet warns when a card is about to expire and which subscriptions use it. Set a monthly budget to see how close you are and a chart of spending month by month, and mark when you last used each plan to see its cost per use, so the ones you never use stand out as ones to cancel. There's also a month calendar of payments, and spreadsheet (CSV) and calendar (.ics) exports.",
     cost: "Free.",
     requirements: "Any modern browser. Your list is saved only in the browser you use, so download a backup from time to time. Statements are read in the browser and never uploaded. Alerts show when you open the page; for a reminder while it's closed, download the trial's calendar reminder.",
     url: "subscription-tracker/public/",
@@ -103,6 +103,20 @@ const TOOLS = [
     requirements: "Any modern browser. Your items are saved only in the browser you use, so download a backup from time to time. The sale page link holds the list itself, so send a fresh link after changing prices.",
     url: "marketplace-pricer/public/",
     color: "#0d7368"
+  },
+  {
+    name: "Meal Planner",
+    icon: `<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+             <rect x="8" y="12" width="40" height="38" rx="6"/>
+             <path d="M8 24h40M18 6v10M38 6v10M16 33h10M16 41h14"/>
+             <circle cx="46" cy="46" r="12" fill="#3f8a4a" stroke="var(--surface)" stroke-width="2"/>
+             <path d="M40.5 42h11l-1.6 7h-7.8zM43 42l1.5-3.5M49 42l-1.5-3.5" stroke="var(--surface)" stroke-width="2.2"/>
+           </svg>`,
+    description: "Plan the week's breakfasts, lunches and dinners from your own recipes, and get one shopping list with the ingredients added together and sorted by store aisle. Type ingredients the way recipes write them (\"1 1/2 cups flour\", \"2 cloves garlic, minced\") and it reads the amounts, scales them to the servings you plan, and adds cups to tablespoons and grams to pounds. Put the aisles in the order of your store, move an item to another aisle once and it remembers, tick things off as you shop, keep staples like salt off the list, add extras like paper towels, and copy, share or print the list. Copy last week's plan in one tap. Comes with a few sample recipes to try.",
+    cost: "Free.",
+    requirements: "Any modern browser. Your recipes and plans are saved only in the browser you use, so download a backup from time to time.",
+    url: "meal-planner/public/",
+    color: "#3f8a4a"
   },
   {
     name: "Home Maintenance Calendar",
