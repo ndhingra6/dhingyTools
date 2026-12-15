@@ -11,20 +11,24 @@ import { amazonSearchUrl, googleShoppingUrl, safeUrl, hostLabel } from './shop.j
 import { getKey, liveSearch, estimateCost, LiveSearchError } from './live.js';
 import { downloadCalendar, atlasImportDialog, atlasFriend, addressBlock, shortPlace, formatAddress } from './connect.js';
 import { readAtlas, matchAtlas } from './atlas.js';
+import { giftHistory, similarPastGifts, shoppingAge } from './history.js';
+import { myCost, ledgerTotals } from './spending.js';
+import { thankYous, toWrap, shoppingList } from './lists.js';
+import { openDialog, dialogHead } from './ui.js';
 
 const regionKey = () => store.state.settings.region;
 const occIcon = (type, size = '') => h('span', { class: `occ-ico ${size}`.trim() }, icon(occasionType(type).icon));
 const when = iso => `${formatDate(iso, { now: now() })} · ${relativeDays(daysUntil(iso, now()))}`;
 
-function pageHead(title, sub, ...actions) {
+export function pageHead(title, sub, ...actions) {
   return h('div', { class: 'page-head' },
     h('div', null, h('h1', null, title), sub ? h('p', { class: 'muted' }, sub) : null),
     actions.length ? h('div', { class: 'row-actions' }, actions) : null);
 }
-function meter(label, value, barEl) {
+export function meter(label, value, barEl) {
   return h('div', { class: 'meter' }, h('div', { class: 'meter-top' }, h('span', null, label), h('span', { class: 'meter-val' }, value)), barEl);
 }
-function backLink(label, path) {
+export function backLink(label, path) {
   return h('a', { class: 'back', href: `#${path}` }, icon('back'), label);
 }
 function notFound(text, path, label) {
@@ -50,14 +54,23 @@ function postChip(g) {
     icon('house'), place ? `Post to ${place}` : 'Post: no address yet');
 }
 
-function amountText(g) {
+/** "Split with Dev" / "Dev paid" on a shared gift. */
+export function shareChip(g) {
+  if (!g.shares?.length) return null;
+  const names = g.shares.map(x => x.name);
+  const text = g.paidBy ? `${g.paidBy} paid · your share ${money(myCost(g), { cents: true })}` : `Split with ${names.join(', ')}`;
+  return h('span', { class: 'due share-chip' }, icon('users'), text);
+}
+
+export function amountText(g) {
+  if (g.price != null && g.shares?.length) return money(myCost(g), { cents: true });
   if (g.price != null) return money(g.price, { cents: true });
   if (g.estimate) return `~${money(g.estimate[0])}–${money(g.estimate[1])}`;
   return '';
 }
 
 /** One gift as a row: status, title (opens the editor), amount, link and next step. */
-function giftRow(g, { showPerson = false, showOccasion = true } = {}) {
+export function giftRow(g, { showPerson = false, showOccasion = true } = {}) {
   const p = store.person(g.personId);
   const o = g.occasionId ? store.occasion(g.occasionId) : null;
   const url = safeUrl(g.url);
@@ -65,8 +78,8 @@ function giftRow(g, { showPerson = false, showOccasion = true } = {}) {
   const next = nextStatus(g.status);
   return h('li', { class: `gift-row st-${g.status}` },
     statusPill(g.status),
-    h('button', { type: 'button', class: 'gift-title', onclick: () => giftDialog(g), title: 'Edit' }, h('span', null, g.title), sub ? h('small', null, sub) : null, giftTiming(g), postChip(g)),
-    h('span', { class: 'amount' }, amountText(g)),
+    h('button', { type: 'button', class: 'gift-title', onclick: () => giftDialog(g), title: 'Edit' }, h('span', null, g.title), sub ? h('small', null, sub) : null, giftTiming(g), postChip(g), shareChip(g)),
+    h('span', { class: 'amount', title: g.shares?.length ? `Your share of ${money(g.price ?? 0, { cents: true })}` : null }, amountText(g)),
     url ? h('a', { class: 'icon-btn', href: url, target: '_blank', rel: 'noopener noreferrer', title: `Open on ${hostLabel(url)}`, 'aria-label': `Open the link for ${g.title}` }, icon('external')) : h('span', { class: 'icon-spacer' }),
     next ? button(advanceLabel(g.status), { kind: 'small ghost advance', ico: 'check', title: advanceLabel(g.status), onclick: () => advanceGift(g) }) : h('span', { class: 'advance-spacer' }));
 }
@@ -102,6 +115,7 @@ export function overview() {
           : h('p', { class: 'muted' }, 'Nothing in the next year. Add occasions or birthdays to see them here.')),
       h('div', { class: 'stack' },
         deliveryPanel(),
+        looseEnds(),
         nextOcc ? toGetPanel(nextOcc) : null,
         quickIdea(),
         recentIdeas())));
@@ -189,6 +203,28 @@ function deliveryPanel() {
     })));
 }
 
+/** Thank-yous to write, money owed on shared gifts, and gifts to wrap. */
+function looseEnds() {
+  const s = store.state;
+  const n = now();
+  const thanks = thankYous(s).todo.length;
+  const owed = ledgerTotals(s);
+  const wrap = toWrap(s, n).length;
+  const shop = shoppingList(s, 'upcoming', n).reduce((t, gr) => t + gr.gifts.length, 0);
+  const rows = [
+    thanks ? ['note', `${plural(thanks, 'thank-you note')} to write`, '#/thanks', 'Thank-yous'] : null,
+    owed.owesYou ? ['wallet', `${money(owed.owesYou, { cents: true })} owed to you on shared gifts`, '#/spending', 'Who owes what'] : null,
+    owed.youOwe ? ['wallet', `You owe ${money(owed.youOwe, { cents: true })} on shared gifts`, '#/spending', 'Who owes what'] : null,
+    wrap ? ['bow', `${plural(wrap, 'gift')} to wrap`, '#/shopping', 'Wrapping list'] : null,
+    shop ? ['bag', `${plural(shop, 'idea')} still to buy`, '#/shopping', 'Shopping list'] : null,
+  ].filter(Boolean);
+  if (!rows.length) return null;
+  return h('section', { class: 'tile panel' },
+    h('div', { class: 'panel-head' }, h('h2', null, 'Loose ends')),
+    h('ul', { class: 'list' }, rows.map(([ico, text, href, label]) => h('li', null, h('a', { class: 'row link-row', href },
+      h('span', { class: 'occ-ico sm' }, icon(ico)), h('span', { class: 'grow' }, h('strong', null, text)), h('small', { class: 'muted' }, label), icon('chevron', 'dim'))))));
+}
+
 function toGetPanel(o) {
   const sum = occasionSummary(store.state, o);
   if (!sum.total) return null;
@@ -216,8 +252,10 @@ function quickIdea() {
       e.preventDefault();
       const title = input.value.trim();
       if (!title) { input.focus(); return; }
+      const hit = similarPastGifts(store.state, who.value, title, { now: now() })[0];
       const g = store.saveGift({ personId: who.value, title, status: 'idea' });
-      toast(`Saved to ${store.person(who.value).name}’s ideas`, { action: 'Undo', onAction: () => store.removeGift(g.id) });
+      const name = store.person(who.value).name;
+      toast(hit ? `Saved. Heads up: you gave ${name} “${hit.gift.title}” in ${hit.date.slice(0, 4)}.` : `Saved to ${name}’s ideas`, { action: 'Undo', onAction: () => store.removeGift(g.id) });
     },
   },
   h('div', { class: 'panel-head' }, h('h2', null, 'Heard a good idea?')),
@@ -317,6 +355,7 @@ export function personPage(id) {
   const facts = [
     p.relationship,
     p.birthday ? `Birthday ${formatMonthDay(p.birthday)} (${relativeDays(daysUntil(nextBirthday(p.birthday, n), n)).toLowerCase()})` : null,
+    ageText(p, n),
     p.budget != null ? `Usual budget ${money(p.budget)}` : null,
   ].filter(Boolean);
   const interests = chipInput(p.interests, { key: `interests-${id}`, placeholder: 'Add an interest and press Enter', onChange: list => store.savePerson({ ...p, interests: list }) });
@@ -345,6 +384,7 @@ export function personPage(id) {
             h('ul', { class: 'list gift-list' }, list.map(g => giftRow(g)))) : null;
         }) : h('p', { class: 'muted' }, 'Nothing saved yet. Add ideas whenever they come to you, or use Find gifts.')),
       h('div', { class: 'stack' },
+        historyPanel(p),
         h('section', { class: 'tile panel' },
           h('div', { class: 'panel-head' }, h('h2', null, 'Interests')),
           interests.el,
@@ -360,6 +400,30 @@ export function personPage(id) {
               h('span', { class: 'amount' }, row.budget != null ? `${money(row.spent)} / ${money(row.budget)}` : money(row.spent))));
           })) : h('p', { class: 'muted small' }, 'Not on any occasion yet.'),
           button('Add an occasion', { kind: 'small', ico: 'plus', onclick: () => occasionDialog(null, { personIds: [id] }) })))));
+}
+
+/** "Age 8, turning 9 on their birthday" for children with a birth year. */
+function ageText(p, n) {
+  if (!p.birthYear) return null;
+  const age = shoppingAge(p, todayISO(n));
+  if (age == null) return null;
+  if (age >= 18) return null;
+  if (p.birthday) return `Age ${age}, turning ${shoppingAge(p, nextBirthday(p.birthday, n))} ${relativeDays(daysUntil(nextBirthday(p.birthday, n), n)).toLowerCase()}`;
+  return `Turns ${shoppingAge(p, `${n.getFullYear()}-12-31`)} this year`;
+}
+
+/** What you've given this person, by year. */
+function historyPanel(p) {
+  const years = giftHistory(store.state, p.id, now());
+  const addPast = () => giftDialog(null, { personId: p.id, status: 'given' });
+  return h('section', { class: 'tile panel' },
+    h('div', { class: 'panel-head' }, h('h2', null, 'Gift history'), button('Add past gift', { kind: 'small', ico: 'plus', onclick: addPast })),
+    years.length ? h('div', { class: 'history' }, years.map(({ year, gifts }) => h('div', { class: 'hist-year' },
+      h('h3', null, year, h('span', { class: 'count' }, gifts.length)),
+      h('ul', { class: 'list' }, gifts.map(({ gift: g, occasion }) => h('li', null,
+        h('button', { type: 'button', class: 'gift-title hist-row', onclick: () => giftDialog(g), title: 'Edit' },
+          h('span', null, g.title), h('small', null, [occasion?.name, g.price != null ? amountText(g) : null].filter(Boolean).join(' · ')))))))))
+      : h('p', { class: 'muted small' }, 'Gifts you mark as given show up here, by year. Add what you gave in past years so you get a warning before giving something too similar.'));
 }
 
 // =====================================================================
@@ -604,20 +668,62 @@ export function findGifts(params = {}) {
     icon('search', 'dim'), q, amz, ggl);
 
   const savedTitles = new Set(s.gifts.filter(g => g.personId === p.id).map(g => normalize(g.title)));
-  const groups = suggestionsFor(p.interests, { budget, region });
+  const occ = find.occasionId ? store.occasion(find.occasionId) : null;
+  const age = shoppingAge(p, occ ? occ.date : todayISO(now()));
+  const groups = suggestionsFor(p.interests, { budget, region, dismissed: p.dismissed, age });
+  const ageLine = age != null && age < 18 ? h('p', { class: 'age-line small' }, icon('cake'),
+    occ ? `${age === 0 ? 'Under 1' : `Age ${age}`} at ${occ.name}. Ideas and searches are picked for that age.` : `${age === 0 ? 'Under 1' : `Age ${age}`} now. Ideas and searches are picked for that age.`) : null;
+  const hiddenLine = p.dismissed.length ? h('p', { class: 'muted small center' }, `${plural(p.dismissed.length, 'idea')} hidden as “not for them”. `,
+    h('button', { type: 'button', class: 'linkish', onclick: () => hiddenDialog(p) }, 'Review hidden ideas')) : null;
 
   return h('div', { class: 'stack' },
     pageHead('Find gifts', 'Ideas from each person’s interests. Amazon and Google searches open with your budget as the price limit.'),
     picker,
     h('section', { class: 'tile find-head', vars: { '--c': p.color } },
-      h('div', { class: 'find-who' }, avatar(p, 'lg'), h('div', null, h('h2', null, p.name), h('p', { class: 'muted small' }, [p.relationship, p.notes].filter(Boolean).join(' · ') || 'Add notes like sizes or favourite colours on their page.'))),
+      h('div', { class: 'find-who' }, avatar(p, 'lg'), h('div', null, h('h2', null, p.name), h('p', { class: 'muted small' }, [p.relationship, p.notes].filter(Boolean).join(' · ') || 'Add notes like sizes or favourite colours on their page.'), ageLine)),
       h('div', { class: 'find-grid' },
         h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'Interests'), interests.el),
         h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'Budget'), h('span', { class: 'money-in big' }, budgetIn)),
         h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'Save ideas to'), occSel)),
       freeForm),
     livePanel(p, budget),
-    groups.map(gr => suggestionGroup(p, gr, savedTitles, region)));
+    groups.map(gr => suggestionGroup(p, gr, savedTitles, region)),
+    hiddenLine);
+}
+
+/** The ideas hidden for a person, each with a button to bring it back. */
+function hiddenDialog(p) {
+  return openDialog(close => {
+    const list = h('ul', { class: 'list' });
+    const draw = () => {
+      const person = store.person(p.id);
+      if (!person?.dismissed.length) { close(); return; }
+      list.replaceChildren(...person.dismissed.map(t => h('li', null, h('div', { class: 'row' }, h('span', { class: 'grow' }, t.charAt(0).toUpperCase() + t.slice(1)),
+        button('Show again', { kind: 'small', onclick: () => { store.restoreIdea(p.id, t); draw(); } })))));
+    };
+    draw();
+    return h('div', { class: 'dlg-body' },
+      dialogHead(`Hidden for ${p.name}`, close, 'x'),
+      h('p', { class: 'dlg-text small muted' }, 'These suggestions won’t show for this person. Live search is also told to skip them.'),
+      list,
+      h('div', { class: 'dlg-actions' },
+        button('Show all again', { kind: 'ghost', onclick: () => { store.restoreAllIdeas(p.id); close(); toast('Hidden ideas are back'); } }),
+        h('span', { class: 'spacer' }), button('Done', { kind: 'primary', onclick: () => close() })));
+  }, { label: `Hidden ideas for ${p.name}` });
+}
+
+/** "Not for them" on a suggestion, with Undo. */
+function dismissButton(p, title) {
+  return button('Not for them', { kind: 'small ghost not-for', ico: 'x', title: `Hide this idea for ${p.name}`, onclick: () => {
+    store.dismissIdea(p.id, title);
+    toast(`Hidden for ${p.name}`, { action: 'Undo', onAction: () => store.restoreIdea(p.id, title) });
+  } });
+}
+
+/** "You gave something like this in 2025" on an idea card. */
+function similarBadge(p, title) {
+  const hit = similarPastGifts(store.state, p.id, title, { now: now() })[0];
+  return hit ? h('p', { class: 'similar-badge', title: `You gave ${p.name} “${hit.gift.title}” in ${hit.date.slice(0, 4)}` }, icon('note'), `Like ${hit.gift.title} (${hit.date.slice(0, 4)})`) : null;
 }
 
 function fitBadge(fit) {
@@ -629,7 +735,7 @@ function suggestionGroup(p, gr, savedTitles, region) {
   const key = `${p.id}:${gr.interest}`;
   const open = find.expanded.has(key);
   const shown = open ? gr.ideas : gr.ideas.slice(0, 6);
-  const sub = gr.generic ? 'Searches built from this interest'
+  const sub = gr.age ? `${gr.category}: picks that suit their age` : gr.generic ? 'Searches built from this interest'
     : normalize(gr.category) !== normalize(gr.interest) ? `From our ${gr.category.toLowerCase()} ideas` : null;
   return h('section', { class: 'sgroup' },
     h('div', { class: 'sgroup-head' }, h('h2', null, gr.interest), sub ? h('span', { class: 'muted small' }, sub) : null),
@@ -642,6 +748,7 @@ function ideaCard(p, i, saved, region) {
   return h('article', { class: `tile idea fit-${i.fit}` },
     h('h3', null, i.title),
     h('p', { class: 'idea-price' }, h('span', null, `Usually ${money(i.min)}–${money(i.max)}`), fitBadge(i.fit)),
+    similarBadge(p, i.title),
     h('div', { class: 'idea-actions' },
       linkButton('Amazon', amazonSearchUrl(i.query, range), { kind: 'small', external: true, title: `Search Amazon for “${i.query}”` }),
       linkButton('Google', googleShoppingUrl(i.query, range), { kind: 'small', external: true, title: `Search Google Shopping for “${i.query}”` }),
@@ -649,7 +756,8 @@ function ideaCard(p, i, saved, region) {
         : button('Save', { kind: 'small soft', ico: 'bookmark', title: `Save to ${p.name}’s ideas`, onclick: () => {
           const g = store.saveGift({ personId: p.id, occasionId: find.occasionId || null, title: i.title, url: amazonSearchUrl(i.query, range), estimate: [i.min, i.max], source: 'suggestion', status: 'idea' });
           toast(`Saved to ${p.name}’s ideas`, { action: 'Undo', onAction: () => store.removeGift(g.id) });
-        } })));
+        } }),
+      saved ? null : dismissButton(p, i.title)));
 }
 
 function livePanel(p, budget) {
@@ -680,7 +788,7 @@ function livePanel(p, budget) {
       h('div', { class: 'grid ideas' }, st.products.map(pr => productCard(p, pr, savedUrls.has(pr.url)))),
       h('p', { class: 'muted small' }, `${plural(st.usage.searches, 'web search', 'web searches')} · about $${Math.max(0.01, estimateCost(st.usage)).toFixed(2)} on your Anthropic account. Prices and stock change, so check the store before you buy.`),
     ] : null,
-    h('p', { class: 'privacy small muted' }, 'Sends interests, relationship, budget and your note to Anthropic. Not their name or notes.'));
+    h('p', { class: 'privacy small muted' }, 'Sends interests, relationship, budget, a child’s age, ideas you hid and your note to Anthropic. Not their name or notes.'));
 }
 
 async function runLive(p, budget) {
@@ -692,7 +800,8 @@ async function runLive(p, budget) {
   try {
     const res = await liveSearch({
       apiKey: getKey(), interests: p.interests, relationship: p.relationship, budget, regionKey: regionKey(),
-      exclude: store.state.gifts.filter(g => g.personId === p.id).map(g => g.title), hint: find.hint.trim(), signal: ctrl.signal,
+      exclude: store.state.gifts.filter(g => g.personId === p.id).map(g => g.title), avoid: store.person(p.id)?.dismissed || [],
+      age: shoppingAge(p, (find.occasionId && store.occasion(find.occasionId)?.date) || todayISO(now())), hint: find.hint.trim(), signal: ctrl.signal,
       onProgress: msg => { if (find.abort === ctrl) { find.live.progress = msg; rerender(); } },
     });
     if (find.abort !== ctrl) return;
@@ -706,16 +815,19 @@ async function runLive(p, budget) {
 }
 
 function productCard(p, pr, saved) {
+  if (p.dismissed.includes(normalize(pr.title))) return null;
   return h('article', { class: `tile idea product${pr.overBudget ? ' fit-over' : ''}` },
     h('p', { class: 'eyebrow' }, [pr.store || hostLabel(pr.url), pr.interest].filter(Boolean).join(' · ')),
     h('h3', null, pr.title),
     pr.why ? h('p', { class: 'small muted' }, pr.why) : null,
     h('p', { class: 'idea-price' }, h('span', null, pr.price != null ? money(pr.price, { cents: true }) : 'See price on site'), pr.overBudget ? h('span', { class: 'fit fit-over' }, 'Over budget') : null),
+    similarBadge(p, pr.title),
     h('div', { class: 'idea-actions' },
       linkButton('View', pr.url, { kind: 'small', external: true, title: hostLabel(pr.url) }),
       saved ? button('Saved', { kind: 'small saved', ico: 'check', disabled: true })
         : button('Save', { kind: 'small soft', ico: 'bookmark', onclick: () => {
           const g = store.saveGift({ personId: p.id, occasionId: find.occasionId || null, title: pr.title, url: pr.url, price: pr.price, notes: pr.why, source: 'live', status: 'idea' });
           toast(`Saved to ${p.name}’s ideas`, { action: 'Undo', onAction: () => store.removeGift(g.id) });
-        } })));
+        } }),
+      saved ? null : dismissButton(p, pr.title)));
 }

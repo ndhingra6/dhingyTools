@@ -253,6 +253,50 @@ export const CATEGORIES = [
   ]),
 ];
 
+/** Categories that aren't for children. */
+const ADULT_ONLY = new Set(['Wine', 'Cocktails & spirits', 'Beer']);
+export const isAdultOnly = cat => ADULT_ONLY.has(cat?.label);
+
+/** Ideas by age, shown first for anyone under 18 with a birth year. */
+export const AGE_BANDS = [
+  C('Babies and toddlers', [], [
+    ['Stacking and sorting toy', 10, 30, 'stacking toy toddler'], ['Board book collection', 15, 35, 'board books set toddler'], ['Push-along walker', 30, 70, 'baby push walker'],
+    ['Soft activity cube', 20, 45, 'baby activity cube'], ['Bath toy set', 10, 25, 'toddler bath toys'], ['Wooden shape sorter', 15, 35],
+  ]),
+  C('Ages 3 to 5', [], [
+    ['Magnetic building tiles', 30, 80, 'magnetic tiles kids'], ['Balance bike', 50, 130], ['Dress-up costume set', 20, 45, 'kids dress up costumes'],
+    ['Picture book bundle', 20, 45, 'picture books ages 3-5'], ['Play kitchen food set', 20, 50, 'play food set'], ['Kids\' art easel', 40, 90, 'kids art easel'],
+  ]),
+  C('Ages 6 to 8', [], [
+    ['Science experiment kit', 20, 45, 'science kit ages 6-8'], ['Kids\' digital camera', 30, 60, 'kids camera'], ['Scooter with light-up wheels', 40, 90, 'kids scooter light up wheels'],
+    ['Chapter book box set', 20, 45, 'chapter books box set ages 6-8'], ['Family board game for kids', 15, 35, 'family board game ages 6+'], ['LEGO set for ages 6+', 20, 60, 'lego ages 6+'],
+  ]),
+  C('Ages 9 to 12', [], [
+    ['Coding robot kit', 50, 130, 'coding robot kids 9-12'], ['Beginner telescope', 60, 150, 'beginner telescope kids'], ['Graphic novel series', 25, 60, 'graphic novels ages 9-12'],
+    ['Walkie-talkies', 20, 45, 'kids walkie talkies long range'], ['Rock tumbler kit', 40, 90], ['Friendship bracelet or craft kit', 15, 35, 'craft kit ages 9-12'],
+    ['LEGO Technic set', 40, 120, 'lego technic ages 9+'],
+  ]),
+  C('Teens', [], [
+    ['Wireless earbuds', 30, 150, 'wireless earbuds teens'], ['Instant camera', 60, 130], ['LED strip lights for their room', 15, 40, 'led strip lights bedroom'],
+    ['Portable Bluetooth speaker', 30, 100], ['Hoodie from a favourite brand', 40, 80, 'teen hoodie'], ['Gift card to a store they love', 25, 75, 'gift card teens'],
+    ['Young-adult book series', 25, 60, 'young adult book box set'],
+  ]),
+];
+
+/** The age band for an age, or null for adults and unknown ages. */
+export function ageBand(age) {
+  if (age == null || age < 0 || age >= 18) return null;
+  return AGE_BANDS[age < 3 ? 0 : age < 6 ? 1 : age < 9 ? 2 : age < 13 ? 3 : 4];
+}
+
+/** Narrows a store search to the child's age, e.g. "fossil dig kit for 9 year old". */
+export function forAge(query, age) {
+  if (age == null || age >= 18 || /\b(kids?|toddler|baby|teens?|ages?)\b/i.test(query)) return query;
+  if (age < 1) return `${query} for babies`;
+  if (age >= 13) return `${query} for teens`;
+  return `${query} for ${age} year old`;
+}
+
 /** Ideas that suit almost anyone; used when a person has no interests yet. */
 export const GENERAL = C('Crowd-pleasers', [], [
   ['Cosy throw blanket', 30, 100, 'cozy throw blanket'], ['Luxury scented candle', 25, 80], ['Gourmet gift basket', 35, 100],
@@ -329,26 +373,48 @@ export function searchRange(min, max, budget) {
 
 const FIT_ORDER = { fits: 0, partly: 1, unknown: 1, over: 2 };
 
+function priced(ideas, { budget, region, taken, age }) {
+  return ideas
+    .filter(i => !taken.has(normalize(i.title)))
+    .map((idea, order) => {
+      const [min, max] = localRange([idea.min, idea.max], region);
+      const fit = budgetFit(min, max, budget);
+      return { ...idea, query: forAge(idea.query, age), min, max, fit, range: searchRange(min, max, budget), order };
+    })
+    .sort((a, b) => FIT_ORDER[a.fit] - FIT_ORDER[b.fit] || a.order - b.order);
+}
+
 /**
  * Suggestions for a person, grouped by interest.
- * Returns [{ interest, category, generic, ideas: [{ title, query, min, max, fit, range }] }].
+ * Returns [{ interest, category, generic, age?, hidden, ideas: [{ title, query, min, max, fit, range }] }].
  * Prices are converted to the region's currency; `budget` is in that currency.
+ *   exclude:   titles already saved (left out).
+ *   dismissed: titles marked "Not for them" (left out; a group that has lost
+ *              half its ideas this way moves to the end, so the list learns).
+ *   age:       a child's age: adds an age group first, aims searches at
+ *              that age and leaves out adults-only categories.
  */
-export function suggestionsFor(interests, { budget = null, region = 'us', exclude = [] } = {}) {
-  const taken = new Set(exclude.map(normalize));
+export function suggestionsFor(interests, { budget = null, region = 'us', exclude = [], dismissed = [], age = null } = {}) {
+  const saved = new Set(exclude.map(normalize));
+  const gone = new Set(dismissed.map(normalize));
+  const taken = new Set([...saved, ...gone]);
+  const kid = age != null && age < 18;
   const groups = [];
-  const list = interests.length ? interests : [null];
+  const band = kid ? ageBand(age) : null;
+  if (band) {
+    const ideas = priced(band.ideas, { budget, region, taken, age: null });
+    groups.push({ interest: age === 0 ? 'Right for a baby' : `Right for age ${age}`, category: band.label, generic: false, age: true, hidden: band.ideas.filter(i => gone.has(normalize(i.title))).length, ideas });
+  }
+  const list = interests.length ? interests : (band ? [] : [null]);
   for (const interest of list) {
     const cat = interest == null ? GENERAL : matchInterest(interest);
-    const ideas = (cat ? cat.ideas : fromTemplates(interest))
-      .filter(i => !taken.has(normalize(i.title)))
-      .map((idea, order) => {
-        const [min, max] = localRange([idea.min, idea.max], region);
-        const fit = budgetFit(min, max, budget);
-        return { ...idea, min, max, fit, range: searchRange(min, max, budget), order };
-      })
-      .sort((a, b) => FIT_ORDER[a.fit] - FIT_ORDER[b.fit] || a.order - b.order);
-    groups.push({ interest: interest ?? cat.label, category: cat ? cat.label : null, generic: !cat, ideas });
+    if (kid && isAdultOnly(cat)) continue;
+    const base = cat ? cat.ideas : fromTemplates(interest);
+    const ideas = priced(base, { budget, region, taken, age: kid ? age : null });
+    const hidden = base.filter(i => gone.has(normalize(i.title))).length;
+    groups.push({ interest: interest ?? cat.label, category: cat ? cat.label : null, generic: !cat, hidden, total: base.length, ideas });
   }
-  return groups;
+  // Groups you've turned down a lot sink to the bottom; empty ones go.
+  const sinks = g => !g.age && g.total && g.hidden * 2 >= g.total;
+  return groups.filter(g => g.ideas.length).sort((a, b) => sinks(a) - sinks(b));
 }
