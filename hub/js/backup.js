@@ -61,6 +61,10 @@ export const APPS = [
     id: 'trip-planner', name: 'Trip Planner', prefixes: ['trip-planner:'], main: 'trip-planner:v1',
     summary: d => plural(len(d?.trips), 'trip'),
   },
+  {
+    id: 'expiry-tracker', name: 'Document & ID Expiry Tracker', prefixes: ['expiry-tracker:'], main: 'expiry-tracker:v1',
+    summary: d => plural(len(d?.items), 'expiry date'),
+  },
 ];
 
 /**
