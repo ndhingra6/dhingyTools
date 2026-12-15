@@ -13,6 +13,7 @@ import { normalizeState as normalizeMeals, SLOTS } from '../../meal-planner/publ
 import { normalizeState as normalizeMarket } from '../../marketplace-pricer/public/js/store.js';
 import { staleDrop } from '../../marketplace-pricer/public/js/pricing.js';
 import { money } from '../../subscription-tracker/public/js/money.js';
+import { normalizeState as normalizeExpiry, comingUp as expiryComingUp } from '../../expiry-tracker/public/js/store.js';
 
 /** How far ahead "Coming up" looks, in days. */
 export const WINDOW = 7;
@@ -142,6 +143,10 @@ export const SOURCES = [
       }
       return out;
     },
+  },
+  {
+    id: 'expiry-tracker', name: 'Document & ID Expiry Tracker', key: 'expiry-tracker:v1', url: 'expiry-tracker/public/', normalize: normalizeExpiry,
+    items: (s, today) => expiryComingUp(s, today, WINDOW),
   },
 ];
 

@@ -10,6 +10,8 @@ import { normalizeState as normalizeHome } from '../../home-maintenance/public/j
 import { buildICS as homeICS } from '../../home-maintenance/public/js/ics.js';
 import { normalizeState as normalizeCars } from '../../vehicle-log/public/js/store.js';
 import { buildICS as carICS } from '../../vehicle-log/public/js/files.js';
+import { normalizeState as normalizeExpiry } from '../../expiry-tracker/public/js/store.js';
+import { buildICS as expiryICS } from '../../expiry-tracker/public/js/ics.js';
 import { todayISO } from './upnext.js';
 
 export const SOURCES = [
@@ -32,6 +34,11 @@ export const SOURCES = [
     id: 'vehicle-log', name: 'Vehicle Log', key: 'vehicle-log:v1', normalize: normalizeCars,
     what: 'Car services and registration due',
     ics: (s, now) => carICS(s, now),
+  },
+  {
+    id: 'expiry-tracker', name: 'Document & ID Expiry Tracker', key: 'expiry-tracker:v1', normalize: normalizeExpiry,
+    what: 'Expiry dates and when to start renewing',
+    ics: (s, now) => expiryICS(s, now),
   },
 ];
 
