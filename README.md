@@ -57,6 +57,18 @@ The search box at the top of the home page (press **/** to jump to it) finds thi
 - In **Resize tiles** mode each tile has a paint-drop button: it opens a color wheel (with a brightness slider and a color code box) to recolor that tool's icon and glow. **Default** puts the tool's own color back, and **Reset all** resets every tile. Saved in the browser (`dt-icon-colors`, included in Backup).
 - The **Aa** buttons in the header switch the page font: Default (the system font), Rounded (Nunito) or Serif (Lora). The last two load from Google Fonts only when picked. Add more in `FONTS` in `index.html`.
 
+## Install as an app (works offline)
+The site installs like an app: it gets its own icon on your home screen or dock, opens in its own window, and every tool works with no connection.
+- **iPhone or iPad:** open the site in Safari, tap the Share button, then **Add to Home Screen**.
+- **Android:** open the site in Chrome and press **Install app** at the top of the page (or the menu ⋮ > **Add to Home screen** / **Install app**).
+- **Computer:** in Chrome or Edge, press **Install app** at the top of the page (or the install icon in the address bar). In Safari on a Mac, File > **Add to Dock**.
+
+How it works:
+- `manifest.webmanifest` and `icons/` describe the app. `hub/js/install.js` is loaded by the home page and every tool: it registers the service worker, adds the **Install app** button to the home page, and inside the installed app opens tools in the app window and gives each tool a small Home button (iPhones have no back button there).
+- `sw.js` (the service worker) saves every file listed in `offline-files.js` when it installs. Online, pages and code always come from the network first (so a new version shows up straight away) and the saved copy is updated as you go; offline, or when the network takes more than 4 seconds, the saved copy is used. When the home page opens online it checks every saved file for updates in the background, at most every 12 hours.
+- Only the site's own files are saved. Other sites (map tiles, Google Fonts, geocoding, the Gift Planner AI) and the optional Friend Atlas, Group Availability and Party Planner servers are never cached, so offline the map background, fonts and live answers aren't there but everything saved in the tools is. Your data stays in the browser exactly as before; installing doesn't move it. On iPhone the installed app has its own storage, separate from Safari: use **Backup** in Safari and restore it in the app to bring your data across.
+- **When you add, rename or remove a file** in a tool's `public/` folder, `hub/js` or `icons/`, run `cd hub && npm run offline` to update `offline-files.js` (`npm test` in `hub` fails until you do). A new tool's `public/index.html` needs `<script type="module" src="../../hub/js/install.js"></script>` after its own script.
+
 ## Turning on GitHub Pages
 Settings > Pages > Build and deployment > Source: **Deploy from a branch** > Branch: **main**, folder **/ (root)** > Save.
 The site is then at https://ndhingra6.github.io/dhingyTools/

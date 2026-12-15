@@ -9,6 +9,7 @@
   },
   "scripts": {
     "test": "node --test",
-    "serve": "node scripts/serve.mjs"
+    "serve": "node scripts/serve.mjs",
+    "offline": "node scripts/offline-files.mjs"
   }
 }
