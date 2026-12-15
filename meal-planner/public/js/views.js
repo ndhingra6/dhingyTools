@@ -30,6 +30,20 @@ function weekNav(start, label) {
 
 // ---------- Week ----------
 
+// Gift Planner's occasions, once app.js has loaded occasions.js (null until then, or if it can't load).
+let occasionsMod = null;
+export const setOccasions = m => { occasionsMod = m; };
+function weekOccasions(start) {
+  if (!occasionsMod || !S().showOccasions) return {};
+  return occasionsMod.occasionsByDate(occasionsMod.readGifts(), start);
+}
+
+function occasionTags(list) {
+  if (!list?.length) return null;
+  return h('div', { class: 'day-occ' }, list.map(o => h('a', { class: `occ ${o.kind}`, href: o.href, title: o.title },
+    h('span', { 'aria-hidden': 'true' }, o.emoji), h('span', { class: 'occ-name' }, o.label))));
+}
+
 /** Ingredients of these meals that have no usable price. */
 function missingKeys(meals) {
   const keys = new Set();
@@ -52,7 +66,7 @@ function mealChip(meal, date) {
   scaled ? h('span', { class: 'meal-serv', title: `Planned for ${meal.servings} (the recipe makes ${r.servings})` }, `for ${meal.servings}`) : null);
 }
 
-function dayCard(date, slots, cost) {
+function dayCard(date, slots, cost, occasions) {
   const meals = store.mealsOn(date);
   const isToday = date === today();
   return h('section', { class: `day card${isToday ? ' today' : ''}`, 'aria-label': `${dayName(date)} ${shortDate(date)}` },
@@ -61,6 +75,7 @@ function dayCard(date, slots, cost) {
       h('span', { class: 'day-num' }, dayNum(date)),
       isToday ? h('span', { class: 'today-tag' }, 'Today') : null,
       cost ? h('span', { class: 'day-cost num', title: 'Estimated cost of this day’s meals' }, money(cost, { round: cost >= 10 })) : null),
+    occasionTags(occasions),
     slots.map(slot => {
       const list = meals.filter(m => m.slot === slot.id);
       return h('div', { class: 'slot' },
@@ -86,6 +101,7 @@ export function week() {
     ? h('span', null, ' About ', h('strong', null, money(cost.total)), ` for the week, ${money(cost.total / cost.meals)} a meal`,
       cost.costed < cost.meals ? h('span', null, ' (', h('button', { type: 'button', class: 'linkish', onclick: () => pricesDialog({ only: missingKeys(meals), title: 'Prices this week needs' }) }, 'some ingredients have no price'), ')') : null, '.')
     : null;
+  const occ = weekOccasions(start);
   const canFill = weekDays(start).some(d => d >= today() && slots.some(sl => sl.id === 'dinner') && !store.mealsOn(d).some(m => m.slot === 'dinner'));
 
   return h('div', { class: 'stack' },
@@ -106,7 +122,7 @@ export function week() {
         const undo = store.clearWeek(start);
         toast('Week cleared', { action: 'Undo', onAction: () => store.undoClearWeek(undo) });
       } }) : null),
-    h('div', { class: `days slots-${slots.length}` }, weekDays(start).map(d => dayCard(d, slots, cost.byDate[d]))));
+    h('div', { class: `days slots-${slots.length}` }, weekDays(start).map(d => dayCard(d, slots, cost.byDate[d], occ[d]))));
 }
 
 // ---------- Shopping list ----------
