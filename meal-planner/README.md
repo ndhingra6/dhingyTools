@@ -11,6 +11,10 @@ Plan the week and shop once. It's a static web app with no build step, no server
   - Move an item to another aisle and it's remembered for every list after. Put the aisles in your store's walking order in Settings.
   - "I already have this" moves an item to the cupboard section for this week; staples (salt, pepper, water to start) stay there always.
   - Add extras like paper towels. Copy the list as text, share it (on phones) or print it.
+- **Recipes from a link:** paste a recipe page's address and it fills in the name, servings, time, ingredients and steps from the recipe data most sites include. Most sites don't let other websites read their pages, so when that happens you copy the page and paste it in instead, or (on a computer) use the **+ Meal Planner** bookmark, which reads the recipe on the page you're on and sends it here.
+- **Fill empty dinners:** picks recipes for the days from today that have nothing planned (dinners, or another meal), from your favourites, all recipes or a tag. No repeats until the choices run out, and recipes you've had in the last two weeks come last. Swap any pick or leave a day empty before adding them.
+- **What meals cost:** enter what you pay for ingredients ("3.49 for 1 lb", "1.09 for 1 can"), from a shopping-list item or the Prices list, and you get an estimate per serving on each recipe, per day and per week on the plan, and for the shopping list. A meal costs what it uses: 2 tbsp from a 500 ml bottle of oil counts as 2 tbsp. The sample recipes come with rough US prices to change. Ingredients without a usable price are listed so you can add them.
+- **Budget Sleuth:** if you use Budget Sleuth in the same browser, its Budgets page shows this month's planned meal costs next to your groceries budget.
 - **Looks:** four colour schemes, light and dark modes, and layouts for phones and desktops.
 
 ## Running it
@@ -30,13 +34,16 @@ Everything is saved in your browser's localStorage under `meal-planner:v1`. Noth
 ## Development
 
 ```sh
-npm test             # unit tests: reading ingredients, adding up and aisles, the shopping list, the data store
+npm test             # unit tests: reading ingredients, adding up and aisles, the shopping list, costs, filling days, recipe import, the data store
 ```
 
 Layout:
 
 - `public/js/ingredients.js`: reading ingredient lines, units, adding amounts up and guessing aisles
 - `public/js/grocery.js`: building the shopping list from a week of meals
+- `public/js/cost.js`: prices and what recipes, meals and list items cost (also used by Budget Sleuth)
+- `public/js/fill.js`: choosing recipes for empty days
+- `public/js/importer.js`: reading recipes from a page's recipe data or its text, and the bookmark
 - `public/js/store.js`: the data model and validation, saved to localStorage
 - `public/js/dates.js`: weeks and dates
 - `public/js/starter.js`: the sample recipes

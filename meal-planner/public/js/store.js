@@ -3,7 +3,9 @@
 // file; the store has no DOM, so it's unit-tested with an in-memory storage.
 import { DEFAULT_AISLES, parseLine } from './ingredients.js';
 import { isISO, addDays, weekDays } from './dates.js';
-import { STARTER_RECIPES } from './starter.js';
+import { STARTER_RECIPES, STARTER_PRICES } from './starter.js';
+import { normalizePrice } from './cost.js';
+import { CURRENCIES } from './money.js';
 
 export const STORAGE_KEY = 'meal-planner:v1';
 export const SLOTS = [
@@ -38,7 +40,20 @@ export function defaultSettings() {
     aisleOrder: DEFAULT_AISLES.map(a => a.id),
     aisleFor: {}, // ingredient -> aisle, when you've moved one
     staples: ['salt', 'black pepper', 'water'],
+    currency: 'USD',
   };
+}
+
+/** Prices by ingredient key: { onion: { price: 0.99, qty: 1, unit: '' } }. */
+export function normalizePrices(raw) {
+  const out = {};
+  if (raw && typeof raw === 'object') {
+    for (const [k, v] of Object.entries(raw).slice(0, 3000)) {
+      const key = str(k, 120), p = normalizePrice(v);
+      if (key && p) out[key] = p;
+    }
+  }
+  return out;
 }
 
 // ---------- Validation ----------
@@ -87,6 +102,7 @@ export function normalizeSettings(raw) {
     people: count(raw?.people, 30, d.people),
     aisleOrder: [...new Set([...order, ...d.aisleOrder])],
     aisleFor,
+    currency: CURRENCIES[raw?.currency] ? raw.currency : d.currency,
     staples: Array.isArray(raw?.staples) ? [...new Set(raw.staples.map(s => str(s, 60).toLowerCase()).filter(Boolean))].slice(0, 60) : d.staples,
   };
 }
@@ -105,7 +121,7 @@ function normalizeMarks(raw) {
 }
 
 export function emptyState() {
-  return { version: 1, recipes: STARTER_RECIPES.map(normalizeRecipe), plan: {}, lists: {}, settings: defaultSettings() };
+  return { version: 1, recipes: STARTER_RECIPES.map(normalizeRecipe), plan: {}, lists: {}, prices: normalizePrices(STARTER_PRICES), settings: defaultSettings() };
 }
 
 export function normalizeState(raw) {
@@ -128,7 +144,9 @@ export function normalizeState(raw) {
     // Keep the most recent 26 weeks of ticks and added items.
     for (const date of Object.keys(raw.lists).filter(isISO).sort().slice(-26)) lists[date] = normalizeMarks(raw.lists[date]);
   }
-  return { version: 1, recipes, plan, lists, settings: normalizeSettings(raw.settings) };
+  // Backups from before prices existed get the sample prices.
+  const prices = raw.prices && typeof raw.prices === 'object' ? normalizePrices(raw.prices) : normalizePrices(STARTER_PRICES);
+  return { version: 1, recipes, plan, lists, prices, settings: normalizeSettings(raw.settings) };
 }
 
 // ---------- The store ----------
@@ -292,6 +310,18 @@ export function createStore(storage = globalThis.localStorage) {
         const set = new Set(s.settings.staples);
         if (on) set.add(key); else for (const x of set) if (parseLine(x).key === key) set.delete(x);
         s.settings = normalizeSettings({ ...s.settings, staples: [...set] });
+      });
+    },
+
+    // Prices
+    /** Sets the price for an ingredient, or clears it with null. */
+    setPrice(key, price) {
+      const k = str(key, 120);
+      if (!k) return null;
+      return commit(s => {
+        const p = price == null ? null : normalizePrice(price);
+        if (p) s.prices[k] = p; else delete s.prices[k];
+        return p;
       });
     },
 

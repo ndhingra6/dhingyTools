@@ -306,7 +306,7 @@ details.more[open] summary { margin-bottom: 10px; }
 .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; align-items: stretch; }
 .day { padding: 12px 10px 10px; display: flex; flex-direction: column; gap: 10px; border-radius: 16px; }
 .day.today { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent), var(--shadow); }
-.day-head { display: flex; align-items: baseline; gap: 6px; padding: 0 4px; }
+.day-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; padding: 0 4px; }
 .day-name { font-weight: 700; }
 .day-name .long { display: none; }
 .day-num { color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -418,6 +418,41 @@ textarea[name="ingredients"] { font-size: .95rem; line-height: 1.55; }
 .aisle-order { list-style: none; margin: 0 0 14px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 12px; display: grid; max-height: 280px; overflow: auto; }
 .aisle-order li { display: flex; align-items: center; gap: 10px; padding: 2px 0; }
 .aisle-order li + li { border-top: 1px solid var(--border); }
+
+
+/* ---------- Costs, prices, fill and import ---------- */
+.day-cost { margin-left: auto; font-size: .76rem; font-weight: 650; color: var(--muted); }
+.today-tag + .day-cost { margin-left: 4px; }
+.recipe-cost { display: flex; align-items: center; gap: 5px; color: var(--accent); font-weight: 620; }
+.recipe-cost .ico { width: 15px; height: 15px; }
+.item-cost { font-size: .84rem; white-space: nowrap; }
+.list-total strong { color: var(--text); }
+.cost-box { margin-top: 14px; display: grid; gap: 4px; }
+.cost-main { display: flex; align-items: center; gap: 7px; padding: 9px 12px; border-radius: 11px; background: var(--accent-soft); }
+.cost-main .ico { width: 17px; height: 17px; color: var(--accent); }
+.tag.soon { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+.price-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; max-height: min(56vh, 520px); overflow: auto; }
+.price-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; align-items: center; padding: 9px 2px; }
+.price-list li + li { border-top: 1px solid var(--border); }
+.price-name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; }
+.price-name .muted { flex-basis: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.price-status:empty { display: none; }
+.price-ed { display: flex; align-items: center; gap: 6px; }
+.price-ed .money-in { display: block; width: 104px; }
+.price-ed .money-in input { font-size: .95rem; padding-left: 28px; }
+.price-ed .money-in .cur { left: 10px; }
+.price-ed > input { width: 64px; text-align: right; }
+.price-ed select { width: auto; min-width: 84px; }
+.fill-list { list-style: none; margin: 0 0 10px; padding: 0; display: grid; }
+.fill-list li { display: flex; align-items: center; gap: 10px; padding: 7px 0; }
+.fill-list li + li { border-top: 1px solid var(--border); }
+.fill-day { width: 92px; flex: none; font-weight: 650; font-size: .9rem; }
+.import-paste { display: grid; gap: 8px; margin: 6px 0 14px; }
+.bookmarklet { cursor: grab; }
+@media (max-width: 760px) {
+  .price-list li { grid-template-columns: minmax(0, 1fr); }
+  .fill-day { width: 74px; }
+}
 
 /* ---------- Narrower screens ---------- */
 @media (max-width: 1100px) {
