@@ -1,0 +1,31 @@
+# Render Blueprint: one web service plus a 1 GB disk that keeps the SQLite
+# database between deploys, the same setup as Friend Atlas. In the Render
+# dashboard choose New > Blueprint and pick this repository, with
+# group-availability as the root directory. See README.md.
+#
+# If Render reports a problem with this file, skip it and create the service
+# by hand with the same settings.
+services:
+  - type: web
+    name: group-availability
+    runtime: node
+    rootDir: group-availability
+    plan: starter # disks need a paid instance type
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/info
+    disk:
+      name: data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_PATH
+        value: /var/data/group-availability.db
+      - key: TRUST_PROXY
+        value: "true"
+      - key: ALLOW_ORIGINS
+        value: https://ndhingra6.github.io
