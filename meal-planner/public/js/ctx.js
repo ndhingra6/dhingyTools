@@ -31,3 +31,7 @@ export function go(path) {
 
 /** Asks app.js to redraw the current view. */
 export const rerender = () => document.dispatchEvent(new Event('mp-render'));
+
+import { money as fmtMoney } from './money.js';
+/** Money in the chosen currency. */
+export const money = (n, opts) => fmtMoney(n, store.state.settings.currency, opts);

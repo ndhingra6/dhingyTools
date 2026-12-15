@@ -8,6 +8,7 @@ Track down where your money goes: a monthly budget by category. (It was called B
 - **Recurring items:** rent, pay and bills that happen every month on the same day. Each one adds itself as a transaction when its day comes (an item on the 31st lands on the last day of shorter months). Give one a start date in the past and the months since then fill in.
 - **Savings goals:** give a goal a target and, if you like, a month to reach it by. Add money (or take some out) as you go, and each goal shows how far along it is and when you'll get there at your recent pace: "Holiday: $600 of $2,000, on track for June", or "Behind: save $250 a month to make August". Money put into goals isn't counted as spending.
 - **Subscriptions from Subscription Tracker:** if you use Subscription Tracker in the same browser, tick **Count them in my budget** on the Budgets page. Each subscription charge is then added as spending on its day (from the start of the month you turn it on), in the category you choose, and charges still to come this month are set aside in "left to spend". Charges use Subscription Tracker's own billing maths, so shared plans count what's charged to you, and free trials count only once they're kept or have ended.
+- **Meals from Meal Planner:** if you plan meals in Meal Planner in the same browser, the Budgets page shows what this month's planned meals should cost (from the prices you entered there), how much of that is still to come, and whether buying for them fits what's left of your Groceries budget. It only reads the plan; your grocery shops are what count as spending.
 - **Year view:** income, spending and savings for each month of the year, each category's total, monthly average and budget so far, and the best month for saving.
 - **Biggest changes vs last month:** the categories whose spending moved most. For the current month it compares like with like: this month so far against the same days of last month.
 - **Quick add:** amount, date, category and a note, for spending or income. Press **N** to add spending, **I** for income.
@@ -19,7 +20,7 @@ Track down where your money goes: a monthly budget by category. (It was called B
 
 ## Running it
 
-Serve the whole dhingyTools folder from a static web server (Budget Sleuth loads Subscription Tracker's billing code from `../../subscription-tracker/`), for example:
+Serve the whole dhingyTools folder from a static web server (Budget Sleuth loads Subscription Tracker's billing code from `../../subscription-tracker/` and Meal Planner's cost code from `../../meal-planner/`), for example:
 
 ```sh
 npm run serve        # http://localhost:8080/budget-sleuth/public/

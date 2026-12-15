@@ -1,7 +1,8 @@
 // Meal Planner: routing, the page shell and redraws.
 import { store, today, go } from './ctx.js';
 import * as V from './views.js';
-import { settingsDialog, recipeDialog } from './forms.js';
+import { settingsDialog, recipeDialog, importDialog, guessEmoji } from './forms.js';
+import { fromBookmark } from './importer.js';
 import { h, toast, downloadFile } from './ui.js';
 
 const view = document.getElementById('view');
@@ -77,5 +78,18 @@ document.getElementById('backup-btn').addEventListener('click', () => {
   toast('Backup downloaded');
 });
 
+// A recipe sent by the "+ Meal Planner" bookmark arrives as #/import?d=…
+function takeImport() {
+  const m = location.hash.match(/^#\/import\?d=(.*)$/s);
+  if (!m) return;
+  history.replaceState(null, '', '#/recipes');
+  render();
+  const draft = fromBookmark(m[1]);
+  if (draft) recipeDialog({ ...draft, emoji: guessEmoji(draft.name) });
+  else { toast('Couldn’t find a recipe on that page. Try copying the page and pasting it.'); importDialog(); }
+}
+addEventListener('hashchange', takeImport);
+
 render();
+takeImport();
 document.documentElement.classList.add('ready');
