@@ -30,7 +30,12 @@ const hex = v => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLower
 const isISO = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 export function defaultSettings() {
-  return { currency: 'USD', kwhPrice: 0.17, labourRate: 20, failRate: 10, markup: 30 };
+  return { currency: 'USD', kwhPrice: 0.17, labourRate: 20, failRate: 10, markup: 30, shop: defaultShop(), nextQuote: 1 };
+}
+
+/** Your details for customer quotes. */
+export function defaultShop() {
+  return { name: '', contact: '', terms: '', validDays: 30, taxRate: 0, taxLabel: 'Tax' };
 }
 
 /** What a new calculator starts with: edit these to match your own. */
@@ -132,6 +137,45 @@ export function normalizeSettings(raw) {
     labourRate: or(quantity(raw?.labourRate, { digits: 2 }), d.labourRate),
     failRate: Math.min(100, or(quantity(raw?.failRate, { max: 100, digits: 1 }), d.failRate)),
     markup: or(quantity(raw?.markup, { max: 10000, digits: 1 }), d.markup),
+    shop: normalizeShop(raw?.shop),
+    nextQuote: Math.max(1, Math.round(quantity(raw?.nextQuote, { digits: 0 }) || 1)),
+  };
+}
+
+export function normalizeShop(raw) {
+  const d = defaultShop();
+  return {
+    name: str(raw?.name, 80),
+    contact: str(raw?.contact, 400),
+    terms: str(raw?.terms, 1000),
+    validDays: Math.min(365, or(quantity(raw?.validDays, { digits: 0 }), d.validDays)),
+    taxRate: Math.min(100, or(quantity(raw?.taxRate, { max: 100, digits: 3 }), 0)),
+    taxLabel: str(raw?.taxLabel, 30) || d.taxLabel,
+  };
+}
+
+/** A line on a quote. Amounts may be typed in part ("12."), so qty and unit keep what was typed until it reads as a number. */
+export function normalizeQuoteLine(l) {
+  return {
+    id: str(l?.id, 80) || uid(),
+    desc: str(l?.desc, 120),
+    detail: str(l?.detail, 200),
+    qty: or(quantity(l?.qty, { max: 1e6, digits: 2 }), 1),
+    unit: or(quantity(l?.unit, { digits: 2 }), 0),
+  };
+}
+
+/** The quote being written: one at a time, numbered from settings.nextQuote. */
+export function normalizeQuote(q) {
+  if (!q || typeof q !== 'object') return null;
+  return {
+    number: Math.max(1, Math.round(quantity(q.number, { digits: 0 }) || 1)),
+    date: isISO(q.date) ? q.date : new Date().toISOString().slice(0, 10),
+    customer: str(q.customer, 300),
+    lines: (Array.isArray(q.lines) ? q.lines : []).slice(0, 50).map(normalizeQuoteLine),
+    shipping: or(quantity(q.shipping, { digits: 2 }), 0),
+    discount: or(quantity(q.discount, { digits: 2 }), 0),
+    note: str(q.note, 1000),
   };
 }
 
@@ -150,6 +194,7 @@ export function emptyState() {
     filaments: STARTER_FILAMENTS.map(normalizeFilament),
     prints: [],
     settings,
+    quote: null,
   };
   state.draft = freshDraft(state);
   return state;
@@ -165,7 +210,7 @@ export function normalizeState(raw) {
   const printers = Array.isArray(raw.printers) ? uniq(raw.printers, normalizePrinter) : STARTER_PRINTERS.map(normalizePrinter);
   const filaments = Array.isArray(raw.filaments) ? uniq(raw.filaments, normalizeFilament) : STARTER_FILAMENTS.map(normalizeFilament);
   const ids = { printerIds: new Set(printers.map(p => p.id)), filamentIds: new Set(filaments.map(f => f.id)) };
-  const state = { version: 1, printers, filaments, prints: uniq(raw.prints, p => normalizePrint(p, settings)), settings };
+  const state = { version: 1, printers, filaments, prints: uniq(raw.prints, p => normalizePrint(p, settings)), settings, quote: normalizeQuote(raw.quote) };
   state.draft = raw.draft ? normalizeDraft(raw.draft, settings, ids) : freshDraft(state);
   if (state.draft.editingId && !state.prints.some(p => p.id === state.draft.editingId)) state.draft.editingId = '';
   return state;
@@ -325,6 +370,40 @@ export function createStore(storage = globalThis.localStorage) {
     setSettings(patch) {
       commit(s => { s.settings = normalizeSettings({ ...s.settings, ...patch }); });
     },
+    setShop(patch, { quiet = false } = {}) {
+      commit(s => { s.settings.shop = normalizeShop({ ...s.settings.shop, ...patch }); }, { quiet });
+    },
+
+    // Quotes
+    /** Starts a new quote with these lines, taking the next quote number. */
+    startQuote(lines, today) {
+      return commit(s => {
+        s.quote = normalizeQuote({ number: s.settings.nextQuote, date: today, lines });
+        s.settings.nextQuote += 1;
+        return s.quote;
+      });
+    },
+    addQuoteLines(lines) {
+      return commit(s => {
+        if (!s.quote) return null;
+        s.quote.lines.push(...lines.map(l => normalizeQuoteLine({ ...l, id: undefined })));
+        return s.quote;
+      });
+    },
+    /** Updates the quote. quiet: save without redrawing (while typing). */
+    setQuote(patch, { quiet = false } = {}) {
+      return commit(s => { if (s.quote) s.quote = normalizeQuote({ ...s.quote, ...patch }); return s.quote; }, { quiet });
+    },
+    setQuoteLine(id, patch, { quiet = false } = {}) {
+      return commit(s => {
+        const i = s.quote?.lines.findIndex(l => l.id === id) ?? -1;
+        if (i >= 0) s.quote.lines[i] = normalizeQuoteLine({ ...s.quote.lines[i], ...patch });
+      }, { quiet });
+    },
+    removeQuoteLine(id) {
+      commit(s => { if (s.quote) s.quote.lines = s.quote.lines.filter(l => l.id !== id); });
+    },
+    clearQuote() { commit(s => { s.quote = null; }); },
 
     exportJSON() {
       return JSON.stringify({ app: '3dp-cost-calculator', exportedAt: new Date().toISOString(), ...state }, null, 2);
@@ -337,6 +416,6 @@ export function createStore(storage = globalThis.localStorage) {
       commit(s => Object.assign(s, next));
       return next.prints.length;
     },
-    clear() { commit(s => Object.assign(s, emptyState(), { settings: s.settings })); },
+    clear() { commit(s => Object.assign(s, emptyState(), { settings: s.settings, quote: null })); },
   };
 }
