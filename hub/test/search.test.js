@@ -14,6 +14,7 @@ const st = () => fakeStorage({
   'meal-planner:v1': json({ recipes: [{ id: 'r', name: 'Crème brûlée', ingredients: '4 egg yolks\n2 cups cream' }] }),
   'home-maint:v1': json({ tasks: [{ id: 't', title: 'Flush the water heater', every: 1, unit: 'year', nextDue: '2027-01-01' }], appliances: [{ id: 'a', name: 'Furnace', brand: 'Carrier', model: '59SC5', filter: '16x25x1' }] }),
   'vehicle-log:v1': json({ vehicles: [{ id: 'c', name: 'Civic', make: 'Honda', plate: 'ABC123', reminders: [] }], entries: [] }),
+  'bill-splitter:v1': json({ people: [{ id: 'p-t', name: 'Tazire', venmo: 'taz' }], entries: [{ id: 'e', type: 'expense', title: 'Costco run', date: '2026-12-12', participants: [{ who: 'p-t' }], items: [{ name: 'Rotisserie chicken', cents: 499, who: ['p-t'] }] }] }),
 });
 
 test('finds things in every tool, with links to the right page', () => {
@@ -29,6 +30,8 @@ test('finds things in every tool, with links to the right page', () => {
   assert.equal(find('16x25')[0][1], 'Furnace'); // the filter size
   assert.equal(find('creme')[0][1], 'Crème brûlée'); // accents don't matter
   assert.equal(find('egg yolks')[0][1], 'Crème brûlée'); // ingredients
+  assert.deepEqual(find('tazire')[0], ['Bill Splitter', 'Tazire', 'bill-splitter/public/#/person/p-t']);
+  assert.equal(find('chicken')[0][1], 'Costco run'); // an item in a split by item
 });
 
 test('ranks title matches first and needs every word', () => {

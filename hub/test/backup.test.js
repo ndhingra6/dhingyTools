@@ -16,6 +16,7 @@ const sample = () => fakeStorage({
   'budget-tracker:v1': JSON.stringify({ categories: [{}, {}], txns: [] }),
   'dt-palette': 'ocean',
   'friend-atlas:friends:v1': JSON.stringify([{ name: 'A' }]),
+  'bill-splitter:v1': JSON.stringify({ people: [{}, {}], entries: [{}] }),
   'some-other-site-key': 'x',
 });
 
@@ -54,6 +55,7 @@ test('describe summarises each tool with data', () => {
   assert.equal(by['home-maint'], '1 task, 0 appliances');
   assert.equal(by['budget-sleuth'], '2 budgets, 0 transactions');
   assert.equal(by['friend-atlas'], '1 friend');
+  assert.equal(by['bill-splitter'], '2 people, 1 entry');
   assert.equal(by.home, 'Colours, tile sizes and slideshow settings');
   assert.ok(!('meal-planner' in by));
   // Only settings, or unreadable data, still shows up.
