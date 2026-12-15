@@ -34,7 +34,7 @@ The header has six color palettes (Sage, Ocean, Lavender, Rose, Amber, Slate) an
 - Right-click (or long-press on touch) a tool that has a `downloadUrl` to get **Open** / **Download**. The info pop-out also has a Download button.
 
 ## Resizing tiles and background photos
-- **Resize tiles** (top right) shows a handle on each tile's corner: drag it to make a tile up to 3 wide and 3 tall (or focus it and use the arrow keys; double-click resets it). Bigger tiles show the tool's description. A **Tile size** slider changes the size of all tiles. Sizes are saved in the visitor's browser.
+- **Resize tiles** (top right) shows a handle on each tile's corner: drag a tile's right edge to change its width, its bottom edge to change its height, or the corner for both, from 1 to 3 tiles in half-tile steps (or focus a handle and use the arrow keys; double-click resets it). **Page width** (up to Full) and **Side margin** sliders set how much of the screen the page uses. Bigger tiles show the tool's description. A **Tile size** slider changes the size of all tiles. Sizes are saved in the visitor's browser.
 - **Background** opens the photo slideshow settings: add photos, choose how often they change, the transition (fade, fade with slow zoom, slide or none) and its speed, the order (as added or shuffled), fit (fill or whole photo), a tint and its strength, blur, and how see-through the tiles are. There are previous/pause/next buttons in the bottom-right corner.
 - Uploaded photos are saved only in that browser (IndexedDB), shrunk to at most 2560 px. To show photos to **every** visitor, put them in a `backgrounds/` folder and list them in `SITE_PHOTOS` near the top of `index.html`.
 

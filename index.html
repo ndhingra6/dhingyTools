@@ -337,7 +337,7 @@ body {
   min-height: 100vh;
 }
 header {
-  max-width: 1100px; margin: 0 auto; padding: 40px 16px 8px;
+  max-width: var(--page-w, 1100px); margin: 0 auto; padding: 40px var(--page-pad, 16px) 8px;
   display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px;
 }
 .picker { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
@@ -357,12 +357,13 @@ header {
 h1 { margin: 0; font-size: clamp(1.8rem, 4vw, 2.4rem); letter-spacing: -.02em; }
 h1 span { color: var(--accent); }
 .sub { margin: 4px 0 0; color: var(--muted); }
-main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
+main { max-width: var(--page-w, 1100px); margin: 0 auto; padding: 24px var(--page-pad, 16px) 48px; }
 .grid {
   --tile-min: 220px;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--tile-min)), 1fr));
-  grid-auto-rows: calc(var(--tile-min) + 42px);
+  /* Half-size grid cells: a normal tile is 2 cells wide and 2 tall, so tiles resize in half steps */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, calc((var(--tile-min) - 20px) / 2)), 1fr));
+  grid-auto-rows: calc((var(--tile-min) + 22px) / 2);
   grid-auto-flow: row dense;
   gap: 20px;
 }
@@ -551,6 +552,8 @@ dialog::backdrop { background: rgba(10,20,15,.45); }
   box-shadow: 0 2px 8px rgba(0,0,0,.25);
 }
 .resize svg { width: 16px; height: 16px; display: block; margin: auto; }
+.resize.rw { right: -7px; bottom: auto; top: calc(50% - 22px); width: 14px; height: 44px; border-radius: 7px; cursor: ew-resize; }
+.resize.rh { bottom: -7px; right: auto; left: calc(50% - 22px); width: 44px; height: 14px; border-radius: 7px; cursor: ns-resize; }
 .resize:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
 .size-tag {
   display: none; position: absolute; top: 10px; left: 10px; z-index: 3;
@@ -581,7 +584,7 @@ body.has-bg .card {
   -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
 }
 body.has-bg header {
-  width: min(1068px, calc(100% - 32px)); margin: 24px auto 0; padding: 18px 22px; border-radius: 18px;
+  width: min(calc(var(--page-w, 1100px) - 2 * var(--page-pad, 16px)), calc(100% - 2 * var(--page-pad, 16px))); margin: 24px auto 0; padding: 18px 22px; border-radius: 18px;
   background: color-mix(in srgb, var(--surface) 82%, transparent); border: 1px solid var(--border);
   -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: var(--shadow);
 }
@@ -786,7 +789,7 @@ body.has-bg .widget { background: color-mix(in srgb, var(--surface) var(--tile-a
   .wcol { display: flex; flex-direction: column; gap: 16px; position: fixed; top: 24px; bottom: 72px; width: var(--wcw); overflow-y: auto; z-index: 5; padding: 2px; scrollbar-width: thin; }
   .wcol:empty { display: none; }
   .wcol-left { left: 16px; } .wcol-right { right: 16px; }
-  body.w-left main, body.w-left header, body.w-right main, body.w-right header { max-width: min(1100px, calc(100vw - 2 * var(--wcw) - 64px)); }
+  body.w-left main, body.w-left header, body.w-right main, body.w-right header { max-width: min(var(--page-w, 1100px), calc(100vw - 2 * var(--wcw) - 32px - 2 * var(--page-pad, 16px))); }
 }
 @media (prefers-reduced-motion: reduce) { .card, .icon { transition: none; } .card:hover, .card:hover .icon { transform: none; } }
 </style>
@@ -814,9 +817,11 @@ body.has-bg .widget { background: color-mix(in srgb, var(--surface) var(--tile-a
 </header>
 <main>
   <div class="editbar" id="editbar" hidden>
-    <p><strong>Customizing tiles.</strong> Drag the corner handle on a tile to make it wider or taller (or focus it and use the arrow keys). Press the paint drop at a tile's top right to change its icon color. Saved in this browser.</p>
+    <p><strong>Customizing tiles.</strong> Drag a tile's right edge to change its width, its bottom edge to change its height, or the corner for both, in half-tile steps (or focus a handle and use the arrow keys). Press the paint drop at a tile's top right to change its icon color. Saved in this browser.</p>
     <label>Tile size <input type="range" class="range" id="tile-min" min="180" max="320" step="10"></label>
-    <button class="btn" id="reset-sizes" title="Reset tile sizes and icon colors">Reset all</button>
+    <label title="How wide the page can get. Full uses the whole window.">Page width <input type="range" class="range" id="page-w" min="900" max="2000" step="50"> <output id="page-w-out"></output></label>
+    <label title="Space between the tiles and the edge of the window">Side margin <input type="range" class="range" id="page-pad" min="0" max="64" step="4"> <output id="page-pad-out"></output></label>
+    <button class="btn" id="reset-sizes" title="Reset tile sizes, page width and icon colors">Reset all</button>
     <button class="btn primary" id="done-resize">Done</button>
   </div>
   <div class="search-wrap">
@@ -1201,81 +1206,121 @@ body.has-bg .widget { background: color-mix(in srgb, var(--surface) var(--tile-a
     card.append(b);
   }
 
-  // ---- Tile sizes (saved per browser) ----
-  // layout.sizes maps a tool name to [columns wide, rows tall], each 1–3.
-  const LAYOUT_KEY = "dt-layout", MAX_SPAN = 3;
+  // ---- Tile sizes and page width (saved per browser in "dt-layout", so Backup includes them) ----
+  // layout.sizes maps a tool name to [width, height] in half-tile steps: 2 = a normal tile, 6 = three tiles.
+  // layout.pageW is the page's max width in px (2000 = full window); layout.pad is the side margin in px.
+  const LAYOUT_KEY = "dt-layout", MIN_SPAN = 2, MAX_SPAN = 6, FULL_W = 2000;
   const layout = (() => {
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem(LAYOUT_KEY)); } catch {}
-    const base = Number(saved && saved.base);
-    return { base: base >= 180 && base <= 320 ? base : 220, sizes: (saved && typeof saved.sizes === "object" && saved.sizes) || {} };
+    saved = saved && typeof saved === "object" ? saved : {};
+    const base = Number(saved.base), pageW = Number(saved.pageW), pad = Number(saved.pad);
+    let sizes = saved.sizes && typeof saved.sizes === "object" ? saved.sizes : {};
+    if (saved.v !== 2) { // older saves counted whole tiles (1–3); convert to half steps
+      sizes = Object.fromEntries(Object.entries(sizes).filter(([, v]) => Array.isArray(v)).map(([k, [c, r]]) => [k, [c * 2, r * 2]]));
+    }
+    return {
+      v: 2, sizes,
+      base: base >= 180 && base <= 320 ? base : 220,
+      pageW: pageW >= 900 && pageW <= FULL_W ? pageW : 1100,
+      pad: pad >= 0 && pad <= 64 ? pad : 16
+    };
   })();
   const saveLayout = () => { try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)); } catch {} };
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const gridCols = () => getComputedStyle(grid).gridTemplateColumns.split(" ").filter(Boolean).length || 1;
   const sizeOf = name => {
     const s = layout.sizes[name];
-    return Array.isArray(s) ? [clamp(s[0] | 0, 1, MAX_SPAN), clamp(s[1] | 0, 1, MAX_SPAN)] : [1, 1];
+    return Array.isArray(s) ? [clamp(s[0] | 0, MIN_SPAN, MAX_SPAN), clamp(s[1] | 0, MIN_SPAN, MAX_SPAN)] : [2, 2];
   };
+  const tiles = n => String(n / 2); // half steps → "1.5"
+  // On narrow screens (room for under two tiles) every tile is full width.
+  const shownW = (c, cols) => cols < 4 ? cols : Math.min(c, cols);
+  function applyPage() {
+    const root = document.documentElement.style;
+    root.setProperty("--page-w", layout.pageW >= FULL_W ? "100%" : layout.pageW + "px");
+    root.setProperty("--page-pad", layout.pad + "px");
+  }
   function applySizes() {
     grid.style.setProperty("--tile-min", layout.base + "px");
     const cols = gridCols();
     grid.querySelectorAll(".card").forEach(card => {
       const [c, r] = sizeOf(card.dataset.name);
-      const cw = Math.min(c, cols); // never wider than the screen allows
+      const cw = shownW(c, cols);
       card.style.setProperty("--cs", cw);
       card.style.setProperty("--rs", r);
-      card.querySelector(".size-tag").textContent = `${cw} × ${r}` + (cw < c ? ` (${c} on wider screens)` : "");
-      card.querySelector(".resize").setAttribute("aria-label",
-        `Resize ${card.dataset.name}: ${cw} wide by ${r} tall. Arrow keys change the size.`);
+      card.querySelector(".size-tag").textContent = cols < 4
+        ? `full width × ${tiles(r)}`
+        : `${tiles(cw)} × ${tiles(r)}` + (cw < c ? ` (${tiles(c)} on wider screens)` : "");
+      card.querySelectorAll(".resize").forEach(h => h.setAttribute("aria-label",
+        `Resize ${card.dataset.name} (${h.dataset.dir === "w" ? "width" : h.dataset.dir === "h" ? "height" : "width and height"}): ` +
+        `${tiles(cw)} tiles wide by ${tiles(r)} tall. Arrow keys change it in half steps.`));
     });
   }
   function setSize(name, c, r) {
-    if (c === 1 && r === 1) delete layout.sizes[name]; else layout.sizes[name] = [c, r];
+    if (c === 2 && r === 2) delete layout.sizes[name]; else layout.sizes[name] = [c, r];
     applySizes();
   }
+  const HANDLE_ICONS = {
+    both: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M14 6v8H6M14 14L5 5"/></svg>',
+    w: "", h: ""
+  };
   function addResizeHandle(card, name) {
-    const handle = el("button", { class: "resize", type: "button", title: "Drag to resize (double-click to reset)" });
-    handle.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M14 6v8H6M14 14L5 5"/></svg>';
-    card.append(el("span", { class: "size-tag", "aria-hidden": "true" }), handle);
+    card.append(el("span", { class: "size-tag", "aria-hidden": "true" }));
+    for (const dir of ["w", "h", "both"]) {
+      const handle = el("button", {
+        class: "resize" + (dir === "both" ? "" : " r" + dir), type: "button", "data-dir": dir,
+        title: { w: "Drag to change the width", h: "Drag to change the height", both: "Drag to resize (double-click to reset)" }[dir]
+      });
+      handle.innerHTML = HANDLE_ICONS[dir];
+      card.append(handle);
+      const doW = dir !== "h", doH = dir !== "w";
 
-    handle.addEventListener("pointerdown", e => {
-      if (e.button !== 0) return;
-      e.preventDefault();
-      handle.setPointerCapture(e.pointerId);
-      const rect = card.getBoundingClientRect(), cs = getComputedStyle(grid);
-      const cols = gridCols(), gap = parseFloat(cs.columnGap) || 0, rowH = parseFloat(cs.gridAutoRows) || 262;
-      const colW = (grid.clientWidth - gap * (cols - 1)) / cols;
-      const x0 = e.clientX, y0 = e.clientY;
-      card.classList.add("resizing");
-      const move = ev => {
-        const c = clamp(Math.round((rect.width + ev.clientX - x0 + gap) / (colW + gap)), 1, Math.min(MAX_SPAN, cols));
-        const r = clamp(Math.round((rect.height + ev.clientY - y0 + gap) / (rowH + gap)), 1, MAX_SPAN);
-        const [oc, or] = sizeOf(name);
-        if (c !== Math.min(oc, cols) || r !== or) setSize(name, c, r);
-      };
-      const up = () => {
-        handle.removeEventListener("pointermove", move);
-        handle.removeEventListener("pointerup", up);
-        handle.removeEventListener("pointercancel", up);
-        card.classList.remove("resizing");
+      handle.addEventListener("pointerdown", e => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        handle.setPointerCapture(e.pointerId);
+        const rect = card.getBoundingClientRect(), cs = getComputedStyle(grid);
+        const cols = gridCols(), gap = parseFloat(cs.columnGap) || 0, rowH = parseFloat(cs.gridAutoRows) || 121;
+        const colW = (grid.clientWidth - gap * (cols - 1)) / cols;
+        const x0 = e.clientX, y0 = e.clientY;
+        card.classList.add("resizing");
+        const move = ev => {
+          const [oc, or] = sizeOf(name);
+          const c = doW && cols >= 4 ? clamp(Math.round((rect.width + ev.clientX - x0 + gap) / (colW + gap)), MIN_SPAN, Math.min(MAX_SPAN, cols)) : oc;
+          const r = doH ? clamp(Math.round((rect.height + ev.clientY - y0 + gap) / (rowH + gap)), MIN_SPAN, MAX_SPAN) : or;
+          if (c !== oc || r !== or) setSize(name, c, r);
+        };
+        const up = () => {
+          handle.removeEventListener("pointermove", move);
+          handle.removeEventListener("pointerup", up);
+          handle.removeEventListener("pointercancel", up);
+          card.classList.remove("resizing");
+          saveLayout();
+        };
+        handle.addEventListener("pointermove", move);
+        handle.addEventListener("pointerup", up);
+        handle.addEventListener("pointercancel", up);
+      });
+      handle.addEventListener("dblclick", () => {
+        const [c, r] = sizeOf(name);
+        setSize(name, doW ? 2 : c, doH ? 2 : r); saveLayout();
+      });
+      handle.addEventListener("keydown", e => {
+        let d = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key];
+        if (!d) return;
+        if (dir === "w") d = [d[0] || -d[1], 0];      // any arrow changes the width
+        if (dir === "h") d = [0, d[1] || d[0]];       // any arrow changes the height
+        e.preventDefault();
+        const [c, r] = sizeOf(name), cols = gridCols();
+        const nc = cols < 4 ? c : clamp(Math.min(c, cols) + d[0], MIN_SPAN, Math.min(MAX_SPAN, cols));
+        setSize(name, nc, clamp(r + d[1], MIN_SPAN, MAX_SPAN));
         saveLayout();
-      };
-      handle.addEventListener("pointermove", move);
-      handle.addEventListener("pointerup", up);
-      handle.addEventListener("pointercancel", up);
-    });
-    handle.addEventListener("dblclick", () => { setSize(name, 1, 1); saveLayout(); });
-    handle.addEventListener("keydown", e => {
-      const d = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key];
-      if (!d) return;
-      e.preventDefault();
-      const [c, r] = sizeOf(name), cols = gridCols();
-      setSize(name, clamp(Math.min(c, cols) + d[0], 1, Math.min(MAX_SPAN, cols)), clamp(r + d[1], 1, MAX_SPAN));
-      saveLayout();
-      handle.focus();
-    });
+        handle.focus();
+      });
+    }
   }
+  applyPage();
 
   // Resize mode on/off
   const resizeBtn = document.getElementById("resize-btn");
@@ -1285,15 +1330,25 @@ body.has-bg .widget { background: color-mix(in srgb, var(--surface) var(--tile-a
     grid.classList.toggle("editing", on);
     editbar.hidden = !on;
     resizeBtn.setAttribute("aria-pressed", on);
-    if (on) tileMin.value = layout.base;
+    if (on) { tileMin.value = layout.base; syncPageCtl(); }
   }
   resizeBtn.onclick = () => setEditing(!grid.classList.contains("editing"));
   document.getElementById("done-resize").onclick = () => { setEditing(false); closeWheel(false); resizeBtn.focus(); };
   document.getElementById("reset-sizes").onclick = () => {
-    layout.sizes = {}; layout.base = 220; tileMin.value = 220; applySizes(); saveLayout();
+    layout.sizes = {}; layout.base = 220; layout.pageW = 1100; layout.pad = 16;
+    tileMin.value = 220; applyPage(); syncPageCtl(); applySizes(); saveLayout();
     iconColors = {}; saveColors(); grid.querySelectorAll(".card").forEach(paintCard);
   };
   tileMin.oninput = () => { layout.base = Number(tileMin.value); applySizes(); };
+  const pageWIn = document.getElementById("page-w"), padIn = document.getElementById("page-pad");
+  function syncPageCtl() {
+    pageWIn.value = layout.pageW; padIn.value = layout.pad;
+    document.getElementById("page-w-out").textContent = layout.pageW >= FULL_W ? "Full" : layout.pageW + " px";
+    document.getElementById("page-pad-out").textContent = layout.pad + " px";
+  }
+  pageWIn.oninput = () => { layout.pageW = Number(pageWIn.value); applyPage(); syncPageCtl(); };
+  padIn.oninput = () => { layout.pad = Number(padIn.value); applyPage(); syncPageCtl(); };
+  pageWIn.onchange = padIn.onchange = saveLayout;
   tileMin.onchange = saveLayout;
   // While resizing, clicks on a tile don't open the tool
   grid.addEventListener("click", e => {
