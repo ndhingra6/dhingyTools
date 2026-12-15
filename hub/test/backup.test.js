@@ -26,6 +26,7 @@ test('keys belong to the right tool; secrets are recognised', () => {
   assert.equal(appOf('unrelated'), null);
   assert.ok(isSecret('gift-planner:anthropic-key'));
   assert.ok(isSecret('home-maint:sync'));
+  assert.ok(isSecret('dt-finnhub-key'));
   assert.ok(isSecret('subscription-tracker:last-backup'));
   assert.ok(!isSecret('vehicle-log:v1'));
 });
