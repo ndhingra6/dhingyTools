@@ -11,6 +11,7 @@ A personal landing page linking to my own tools. The whole site is one self-cont
 - `marketplace-pricer/` – the Marketplace Pricer (items for sale with photos, a suggested price from what it cost new, pending and sold with fees, what you've made by month and by site, price-drop nudges and a shareable "for sale" page as a link or a downloadable page). `marketplace-pricer/public/` is the static site. See `marketplace-pricer/README.md`.
 - `meal-planner/` – the Meal Planner (plan a week of meals from your recipes; one shopping list with ingredients added up, scaled to your servings and sorted by store aisle). `meal-planner/public/` is the static site. See `meal-planner/README.md`.
 - `home-maintenance/` – the Home Maintenance Calendar (pick your home type and appliances to get a recurring upkeep checklist, tick jobs off, a month calendar, your own tasks, and .ics export for Google or Apple Calendar). `home-maintenance/public/` is the static site. See `home-maintenance/README.md`.
+- `vehicle-log/` – the Vehicle Log (oil changes, tire rotations, mileage and fuel for every car in the family; reminders by miles or months, whichever comes first; fuel economy, cost per mile and a calendar (.ics) export). `vehicle-log/public/` is the static site. See `vehicle-log/README.md`.
 - `downloads/` – downloadable packages, e.g. `downloads/friend-atlas.zip` (the full Friend Atlas version).
 
 ## Adding or editing a tool

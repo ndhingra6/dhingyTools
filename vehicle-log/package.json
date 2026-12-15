@@ -1,0 +1,14 @@
+{
+  "name": "vehicle-log",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Oil changes, tire rotations, mileage and fuel for every car in the family, with reminders by miles or months, whichever comes first.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test",
+    "serve": "node scripts/serve.mjs"
+  }
+}
