@@ -1,11 +1,15 @@
 // Shared singletons, so views and dialogs don't import app.js (no cycles).
 import { createStore } from './store.js';
 import { todayISO } from './schedule.js';
+import { money as fmtMoney } from './money.js';
 
 export const store = createStore();
 
 /** Today's date as 'YYYY-MM-DD' in local time. */
 export const today = () => todayISO();
+
+/** Money in the chosen currency. */
+export const money = (n, opts) => fmtMoney(n, store.state.settings.currency, opts);
 
 /** Navigates within the app (hash routes like #/tasks). */
 export function go(path) {
