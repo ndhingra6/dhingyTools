@@ -1,12 +1,14 @@
 // Subscription Tracker: routing, the page shell and redraws.
 import { store, today } from './ctx.js';
 import * as V from './views.js';
+import { wallet } from './wallet.js';
+import { importDialog } from './import.js';
 import { settingsDialog } from './forms.js';
 import { h, toast, downloadFile } from './ui.js';
-import { trialAlerts, endedTrials } from './billing.js';
+import { trialAlerts, endedTrials, cardAlerts } from './billing.js';
 
 const view = document.getElementById('view');
-const TITLES = { overview: 'Overview', subscriptions: 'Subscriptions', calendar: 'Calendar' };
+const TITLES = { overview: 'Overview', subscriptions: 'Subscriptions', calendar: 'Calendar', wallet: 'Wallet' };
 
 function route() {
   const raw = location.hash.replace(/^#\/?/, '');
@@ -19,6 +21,7 @@ function build(r) {
   switch (r.name) {
     case 'subscriptions': return V.subscriptions();
     case 'calendar': return V.calendar(r.params);
+    case 'wallet': return wallet();
     default: return V.overview();
   }
 }
@@ -54,9 +57,10 @@ function render() {
       if (caret) try { el.setSelectionRange(...caret); } catch { /* not a text box */ }
     }
   }
-  // Trials that need a decision show as a count in the tab title.
+  // Trials that need a decision and cards about to run out show as a count in the tab title.
   const t = today();
-  const pending = trialAlerts(store.state.subs, t, store.state.settings.alertDays).length + endedTrials(store.state.subs, t).length;
+  const { subs, methods, settings } = store.state;
+  const pending = trialAlerts(subs, t, settings.alertDays).length + endedTrials(subs, t).length + cardAlerts(methods, subs, t, settings.cardAlertDays).length;
   document.title = `${pending ? `(${pending}) ` : ''}${TITLES[r.name]} · Subscription Tracker`;
   if (location.hash !== lastHash) {
     const first = lastHash === null;
@@ -80,7 +84,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) chec
 
 // ---------- Shell ----------
 document.getElementById('add-btn').addEventListener('click', () => V.addSub());
-document.getElementById('settings-btn').addEventListener('click', () => settingsDialog());
+document.getElementById('settings-btn').addEventListener('click', () => settingsDialog({ openImport: importDialog }));
 document.getElementById('backup-btn').addEventListener('click', () => {
   downloadFile(`subscriptions-${today()}.json`, store.exportJSON());
   try { localStorage.setItem('subscription-tracker:last-backup', today()); } catch { /* ignore */ }

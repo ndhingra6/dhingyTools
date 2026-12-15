@@ -103,6 +103,11 @@ export function weekdayNames(weekStart = 0) {
 }
 
 /** "today", "tomorrow", "in 3 days", "yesterday", "5 days ago". */
+/** "March", or "March 2025" when it isn't this year (for "since March", "expires in May"). */
+export function fmtMonthOf(iso, today) {
+  const showYear = !today || iso.slice(0, 4) !== today.slice(0, 4);
+  return fmt({ month: 'long', ...(showYear ? { year: 'numeric' } : {}) }).format(utc(iso));
+}
 export function relDays(n) {
   if (n === 0) return 'today';
   if (n === 1) return 'tomorrow';

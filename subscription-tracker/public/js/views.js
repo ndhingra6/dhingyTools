@@ -1,18 +1,33 @@
-// The three pages: Overview, Subscriptions and Calendar.
+// The pages: Overview, Subscriptions and Calendar (Wallet is in wallet.js).
 import { store, today, money, go, rerender } from './ctx.js';
 import { h, icon, button, linkButton, plural, monogram, toast, downloadFile, segmented } from './ui.js';
 import {
   phase, isPaying, nextCharge, lastCharge, monthlyCost, yearlyCost, cycleLabel, cycleShort, isBigCycle,
   totals, upcoming, dueSummary, chargesInRange, trialAlerts, endedTrials,
+  myShare, fullYearlyCost, priceTrend, priceRises, cardAlerts, cardEnd,
 } from './billing.js';
 import { CATEGORIES, STATUS_LABEL, UPCOMING_WINDOWS } from './store.js';
-import { fmtDate, fmtMonth, relDays, daysBetween, monthGrid, weekdayNames, parse, toISO, daysInMonth, addMonths } from './dates.js';
-import { subDialog } from './forms.js';
+import { fmtDate, fmtMonth, fmtMonthOf, relDays, daysBetween, monthGrid, weekdayNames, parse, toISO, daysInMonth, addMonths } from './dates.js';
+import { subDialog, methodDialog } from './forms.js';
+import { importDialog } from './import.js';
 import { trialReminderICS } from './files.js';
 
 const settings = () => store.state.settings;
 const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'subscription';
 const priceText = s => `${money(s.amount)}${cycleShort(s.every, s.unit)}`;
+/** The name of the card or account a subscription is charged to, or ''. */
+export const methodName = s => store.method(s.methodId)?.name || '';
+const pctText = p => `${Math.round(Math.abs(p) * 100)}%`;
+/** "Split 4 ways · you pay the bill" */
+export const shareText = s => (s.share ? `Split ${s.share.people} ways · ${s.share.iPay ? 'you pay the bill' : 'someone else pays'}` : '');
+
+/** "Up 16% since March", as a tag, when the price went up in the last year. */
+export function riseTag(s, t) {
+  const tr = priceTrend(s, t);
+  if (!tr?.up) return null;
+  return h('span', { class: 'tag up', title: `${money(tr.from)} → ${money(tr.to)} on ${fmtDate(tr.since, t, { weekday: false, year: true })}` },
+    icon('up'), `Up ${pctText(tr.pct)} since ${fmtMonthOf(tr.since, t)}`);
+}
 
 // ---------- Actions shared by the pages ----------
 
@@ -30,7 +45,7 @@ export function keepTrial(sub) {
   toast(`Kept ${sub.name}: ${priceText(sub)}`, { action: 'Undo', onAction: () => store.saveSub(before) });
 }
 export function downloadReminder(sub) {
-  downloadFile(`cancel-${slug(sub.name)}-trial.ics`, trialReminderICS(sub, { currency: settings().currency, today: today() }), 'text/calendar');
+  downloadFile(`cancel-${slug(sub.name)}-trial.ics`, trialReminderICS(sub, { currency: settings().currency, today: today(), methods: store.state.methods }), 'text/calendar');
   toast('Reminder downloaded. Open it to add it to your calendar.');
 }
 
@@ -71,17 +86,25 @@ function chargeList(items, t, { showRel = true } = {}) {
   }));
 }
 
-function chargeRow({ sub, amount, kind, date }) {
+function chargeRow({ sub, amount, price, kind, date }) {
   const sub2 = kind === 'trial'
     ? (date === sub.trialEnd ? 'First charge if you keep the free trial' : 'If you keep the free trial')
-    : [cycleLabel(sub.every, sub.unit), sub.payment].filter(Boolean).join(' · ');
+    : [cycleLabel(sub.every, sub.unit), methodName(sub)].filter(Boolean).join(' · ');
+  const m = store.method(sub.methodId);
+  const end = m && cardEnd(m);
+  const afterExpiry = end && date > end;
+  // Shared: what you're charged, and your share of it.
+  const share = sub.share ? (sub.share.iPay ? `your share ${money(myShare(sub, price))}` : `your share of ${money(price)}`) : '';
   return h('li', { class: `charge ${kind}` },
     monogram(sub, 'sm'),
     h('span', { class: 'charge-main' },
       h('button', { type: 'button', class: 'name-link', onclick: () => editSub(sub.id) }, sub.name),
       h('span', { class: 'muted small' }, sub2)),
-    kind === 'renewal' && isBigCycle(sub) ? h('span', { class: 'tag big', title: 'A large charge that only comes round once or twice a year' }, cycleLabel(sub.every, sub.unit)) : null,
-    kind === 'trial' ? h('span', { class: 'tag trial' }, 'Trial') : null,
+    h('span', { class: 'charge-tags' },
+      afterExpiry ? h('span', { class: 'tag warn', title: `${m.name} ${end < today() ? 'has expired' : `expires at the end of ${fmtMonthOf(end, today())}`}. Update it or move this subscription to another card.` }, icon('alert'), 'Card expired') : null,
+      sub.share ? h('span', { class: 'tag share', title: shareText(sub) }, icon('users'), share) : null,
+      kind === 'renewal' && isBigCycle(sub) ? h('span', { class: 'tag big', title: 'A large charge that only comes round once or twice a year' }, cycleLabel(sub.every, sub.unit)) : null,
+      kind === 'trial' ? h('span', { class: 'tag trial' }, 'Trial') : null),
     h('span', { class: 'charge-amt' }, money(amount)));
 }
 
@@ -106,10 +129,14 @@ export function overview() {
   const items = upcoming(subs, t, set.upcomingDays);
   const due = dueSummary(items);
   const laterTrials = subs.filter(s => phase(s, t) === 'trial' && !alerts.some(a => a.sub === s)).sort((a, b) => a.trialEnd.localeCompare(b.trialEnd));
+  const cards = cardAlerts(store.state.methods, subs, t, set.cardAlertDays);
+  const rises = priceRises(subs, t);
+  const sharedSubs = subs.filter(s => s.share && isPaying(phase(s, t)));
 
   return h('div', { class: 'stack' },
     alerts.length ? trialAlertsBlock(alerts, t) : null,
     ended.length ? endedBlock(ended, t) : null,
+    cards.length ? cardAlertsBlock(cards, t) : null,
 
     h('section', { class: 'card hero', 'aria-label': 'Totals' },
       h('div', { class: 'hero-main' },
@@ -117,7 +144,7 @@ export function overview() {
         h('div', { class: 'hero-fig' }, h('span', { class: 'hero-num' }, money(tot.monthly)), h('span', { class: 'hero-unit' }, 'a month')),
         h('div', { class: 'hero-year' }, h('strong', null, money(tot.yearly)), ' a year'),
         h('p', { class: 'muted small' }, tot.paying
-          ? `Across ${plural(tot.paying, 'paid subscription')}. Weekly, yearly and other plans are converted to their monthly share.`
+          ? `Across ${plural(tot.paying, 'paid subscription')}. Weekly, yearly and other plans are converted to their monthly share.${tot.shared ? ` Shared plans count only your part.` : ''}`
           : 'Nothing is charging right now.')),
       h('div', { class: 'perf', 'aria-hidden': 'true' }),
       h('div', { class: 'stats' },
@@ -144,7 +171,64 @@ export function overview() {
         items.length ? h('div', { class: 'card-foot' },
           h('span', null, due.trialCount ? 'Total due, not counting trials' : 'Total due'), h('strong', { class: 'num' }, money(due.amount))) : null,
         h('a', { class: 'more-link', href: '#/calendar' }, 'Open the calendar', icon('right'))),
-      breakdownCard(subs, t, tot)));
+      breakdownCard(subs, t, tot)),
+    rises.length || sharedSubs.length ? h('div', { class: 'cols2' },
+      rises.length ? risesCard(rises, t) : null,
+      sharedSubs.length ? sharedCard(sharedSubs, t, tot) : null) : null);
+}
+
+/** Cards that run out soon, with the subscriptions still charged to them. */
+function cardAlertsBlock(cards, t) {
+  return h('section', { class: 'card card-alerts', 'aria-label': 'Cards about to expire' },
+    cardHead(cards.some(c => c.expired) ? 'Update your payment details' : 'A card is about to expire', 'card'),
+    h('ul', { class: 'card-alert-rows' }, cards.map(c => {
+      const when = c.expired ? `expired at the end of ${fmtMonthOf(c.end, t)}` : `expires in ${fmtMonthOf(c.end, t)}`;
+      const names = c.subs.map(s => s.name);
+      return h('li', null,
+        h('span', { class: `method-ico${c.expired ? ' expired' : ' expiring'}` }, icon('card')),
+        h('div', { class: 'grow' },
+          h('p', null, h('strong', null, c.method.name), ` ${when}; `, h('strong', null, plural(c.subs.length, 'subscription')), ` ${c.subs.length === 1 ? 'uses' : 'use'} it.`),
+          h('p', { class: 'muted small' }, `${names.slice(0, 4).join(', ')}${names.length > 4 ? ` and ${names.length - 4} more` : ''} · ${money(c.monthly)} a month.`,
+            c.expired ? ' Payments to it may fail: give each service your new card, or move them.' : ' Give each service your new card before then.')),
+        h('div', { class: 'row-actions' },
+          button('New expiry date', { kind: 'small', ico: 'edit', onclick: () => methodDialog(c.method) }),
+          h('a', { class: 'btn small ghost', href: '#/wallet' }, 'Move them…')));
+    })));
+}
+
+/** Plans that cost more than they did a year ago. */
+function risesCard(rises, t) {
+  const extra = rises.reduce((n, r) => n + r.trend.yearlyExtra, 0);
+  return h('section', { class: 'card' },
+    cardHead('Price rises', 'up'),
+    h('p', { class: 'muted small pad-x' }, 'Plans that cost more than they did a year ago. Worth checking for a cheaper plan.'),
+    h('ul', { class: 'rise-rows' }, rises.slice(0, 6).map(({ sub, trend }) => h('li', null,
+      monogram(sub, 'sm'),
+      h('span', { class: 'grow rise-main' },
+        h('button', { type: 'button', class: 'name-link', onclick: () => editSub(sub.id) }, sub.name),
+        h('span', { class: 'muted small' }, `${money(trend.from)} → ${money(trend.to)}${cycleShort(sub.every, sub.unit)}`)),
+      h('span', { class: 'tag up' }, icon('up'), `Up ${pctText(trend.pct)} since ${fmtMonthOf(trend.since, t)}`),
+      h('span', { class: 'num rise-extra' }, `+${money(trend.yearlyExtra)}/yr`)))),
+    h('div', { class: 'card-foot' }, h('span', null, 'Extra a year, from these rises'), h('strong', { class: 'num' }, money(extra))));
+}
+
+/** Shared plans: what you pay and what the others cover. */
+function sharedCard(list, t, tot) {
+  const rows = [...list].sort((a, b) => fullYearlyCost(b) - fullYearlyCost(a));
+  return h('section', { class: 'card' },
+    cardHead('Shared plans', 'users'),
+    h('p', { class: 'muted small pad-x' }, tot.owedMonthly
+      ? `You pay ${rows.filter(s => s.share.iPay).length === 1 ? 'one of these' : 'some of these'} in full: the others owe you ${money(tot.owedMonthly)} a month.`
+      : 'Your totals count only your share of these.'),
+    h('ul', { class: 'rise-rows' }, rows.map(s => h('li', null,
+      monogram(s, 'sm'),
+      h('span', { class: 'grow rise-main' },
+        h('button', { type: 'button', class: 'name-link', onclick: () => editSub(s.id) }, s.name),
+        h('span', { class: 'muted small' }, shareText(s))),
+      h('span', { class: 'share-fig' },
+        h('strong', { class: 'num' }, `${money(monthlyCost(s))}/mo`),
+        h('span', { class: 'muted small num' }, `of ${money(fullYearlyCost(s) / 12)}`))))),
+    h('div', { class: 'card-foot' }, h('span', null, 'The others cover'), h('strong', { class: 'num' }, `${money(tot.sharedSavedMonthly)}/mo`)));
 }
 
 function stat(label, value, sub, tone = '') {
@@ -162,10 +246,12 @@ function welcome() {
     h('ul', { class: 'welcome-list' },
       h('li', null, icon('calendar'), 'Renewal dates that roll forward on their own'),
       h('li', null, icon('repeat'), 'Monthly and yearly totals, by category'),
-      h('li', null, icon('bell'), 'A cancel-before-the-trial-ends alert, with calendar reminders')),
+      h('li', null, icon('bell'), 'A cancel-before-the-trial-ends alert, with calendar reminders'),
+      h('li', null, icon('file'), 'Forgotten plans found in a bank or card statement')),
     h('div', { class: 'row-actions center' },
       button('Add your first subscription', { kind: 'primary', ico: 'plus', onclick: addSub }),
-      button('Try it with sample data', { kind: 'soft', onclick: () => { store.loadSample(today()); toast('Sample subscriptions loaded. Delete them any time in Settings.'); } })),
+      button('Find them in a bank statement', { kind: 'soft', ico: 'file', onclick: () => importDialog() })),
+    h('p', { class: 'small' }, h('button', { type: 'button', class: 'linkish', onclick: () => { store.loadSample(today()); toast('Sample subscriptions loaded. Delete them any time in Settings.'); } }, 'Or try it with sample data')),
     h('p', { class: 'muted small' }, 'Everything stays in this browser. Nothing is sent anywhere.'));
 }
 
@@ -188,7 +274,7 @@ function trialAlertCard({ sub, daysLeft, level }, t) {
     h('div', { class: 'alert-main' },
       h('div', { class: 'alert-title' }, monogram(sub, 'sm'), h('h3', null, sub.name)),
       h('p', null, `Free trial ends ${when}, then `, h('strong', null, priceText(sub)), '.'),
-      sub.payment ? h('p', { class: 'muted small' }, icon('card'), ` Will be charged to ${sub.payment}`) : null,
+      methodName(sub) ? h('p', { class: 'muted small' }, icon('card'), ` Will be charged to ${methodName(sub)}`) : null,
       h('div', { class: 'row-actions' },
         sub.url ? linkButton('Cancel it', sub.url, { kind: 'primary small', external: true, title: 'Opens the page where you manage this subscription' }) : null,
         button('I cancelled it', { kind: 'small', ico: 'check', onclick: () => cancelSub(sub) }),
@@ -264,7 +350,7 @@ export function subscriptions() {
   const test = FILTERS.find(f => f[0] === list.filter)[2];
   const q = list.q.trim().toLowerCase();
   let rows = subs.filter(s => test(phase(s, t)));
-  if (q) rows = rows.filter(s => [s.name, CATEGORIES[s.category], s.payment, s.notes].some(v => v.toLowerCase().includes(q)));
+  if (q) rows = rows.filter(s => [s.name, CATEGORIES[s.category], methodName(s), s.notes, s.share ? 'shared' : ''].some(v => v.toLowerCase().includes(q)));
   const nextOf = s => nextCharge(s, t) || '9999';
   const by = {
     next: (a, b) => nextOf(a).localeCompare(nextOf(b)) || a.name.localeCompare(b.name),
@@ -285,8 +371,10 @@ export function subscriptions() {
   return h('div', { class: 'stack' },
     h('div', { class: 'page-head' },
       h('div', null, h('h1', null, 'Subscriptions'), summary ? h('p', { class: 'muted' }, summary) : null),
-      h('label', { class: 'search' }, icon('search'), h('span', { class: 'sr' }, 'Search'),
-        h('input', { type: 'search', placeholder: 'Search', value: list.q, 'data-key': 'search', oninput: e => { list.q = e.target.value; rerender(); } }))),
+      h('div', { class: 'row-actions' },
+        button('Import statement', { kind: 'small ghost', ico: 'file', title: 'Find recurring charges in a CSV statement from your bank or card', onclick: () => importDialog() }),
+        h('label', { class: 'search' }, icon('search'), h('span', { class: 'sr' }, 'Search'),
+          h('input', { type: 'search', placeholder: 'Search', value: list.q, 'data-key': 'search', oninput: e => { list.q = e.target.value; rerender(); } })))),
     h('div', { class: 'toolbar' },
       segmented(FILTERS.map(([k, label]) => [k, `${label} ${counts[k]}`]), list.filter, v => { list.filter = v; rerender(); }, { label: 'Show' }),
       h('label', { class: 'inline-select' }, h('span', { class: 'muted small' }, 'Sort'),
@@ -310,16 +398,21 @@ function subRow(s, t) {
     when = [h('span', { class: `when-date${n <= 3 ? ' soon' : ''}` }, dayLabel(next, t)), h('span', { class: 'muted small' }, n > 1 ? relDays(n) : last ? `Last paid ${fmtDate(last, t)}` : '')];
   }
   const showMonthly = !(s.every === 1 && s.unit === 'month');
+  const live = p !== 'cancelled' && p !== 'paused';
+  // Shared plans show your part, with the full price underneath.
+  const priceLine = s.share
+    ? [h('span', { class: 'strong num' }, money(myShare(s)), h('span', { class: 'muted per' }, cycleShort(s.every, s.unit))),
+      h('span', { class: 'muted small', title: shareText(s) }, icon('users'), ` your share of ${money(s.amount)}`)]
+    : [h('span', { class: 'strong num' }, money(s.amount), h('span', { class: 'muted per' }, cycleShort(s.every, s.unit))),
+      h('span', { class: 'muted small' }, showMonthly ? `≈ ${money(monthlyCost(s))}/mo` : `${money(yearlyCost(s))}/yr`)];
   return h('li', null, h('button', { type: 'button', class: `sub-row ph-${p}`, onclick: () => editSub(s.id), 'aria-label': `${s.name}, ${priceText(s)}. Edit` },
     monogram(s),
     h('span', { class: 'sub-name' },
       h('span', { class: 'strong' }, s.name),
-      h('span', { class: 'muted small' }, [CATEGORIES[s.category], s.payment].filter(Boolean).join(' · '))),
-    h('span', { class: 'sub-price' },
-      h('span', { class: 'strong num' }, money(s.amount), h('span', { class: 'muted per' }, cycleShort(s.every, s.unit))),
-      h('span', { class: 'muted small' }, showMonthly ? `≈ ${money(monthlyCost(s))}/mo` : `${money(yearlyCost(s))}/yr`)),
+      h('span', { class: 'muted small' }, [CATEGORIES[s.category], methodName(s)].filter(Boolean).join(' · '))),
+    h('span', { class: 'sub-price' }, priceLine),
     h('span', { class: 'sub-when' }, when),
-    h('span', { class: 'sub-status' }, statusPill(s, t), s.url ? h('span', { class: 'has-link', title: 'Has a manage or cancel link' }, icon('external')) : null)));
+    h('span', { class: 'sub-status' }, live ? riseTag(s, t) : null, statusPill(s, t), s.url ? h('span', { class: 'has-link', title: 'Has a manage or cancel link' }, icon('external')) : null)));
 }
 
 // ---------- Calendar ----------

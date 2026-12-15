@@ -1,6 +1,6 @@
-// The subscription list, saved in this browser's localStorage. normalize*
-// clean every save and every imported file; the store has no DOM, so it is
-// unit-tested with an in-memory storage.
+// The subscription list and payment methods, saved in this browser's
+// localStorage. normalize* clean every save and every imported file; the
+// store has no DOM, so it is unit-tested with an in-memory storage.
 import { isISODate, todayISO, addDays, addMonths } from './dates.js';
 import { UNITS } from './billing.js';
 import { CURRENCIES } from './money.js';
@@ -32,6 +32,9 @@ export const COLORS = ['#4f46c8', '#0f766e', '#b45309', '#be123c', '#7c3aed', '#
 
 export const ALERT_WINDOWS = [1, 2, 3, 5, 7, 10, 14];
 export const UPCOMING_WINDOWS = [7, 14, 30, 60, 90];
+export const CARD_ALERT_WINDOWS = [30, 60, 90];
+
+export const METHOD_TYPES = { card: 'Card', bank: 'Bank account', other: 'Other' };
 
 export const uid = () => (globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
 
@@ -59,15 +62,58 @@ export function colorFor(name) {
 }
 
 export function defaultSettings() {
-  return { currency: 'USD', alertDays: 7, upcomingDays: 30, weekStart: 0 };
+  return { currency: 'USD', alertDays: 7, upcomingDays: 30, weekStart: 0, cardAlertDays: 60 };
 }
 export function emptyState() {
-  return { version: 1, subs: [], settings: defaultSettings() };
+  return { version: 1, subs: [], methods: [], settings: defaultSettings() };
 }
 
 // ---------- Validation ----------
 
-export function normalizeSub(s, today = todayISO()) {
+/** A payment method: a card (with an optional 'YYYY-MM' expiry), a bank account or anything else. */
+export function normalizeMethod(m) {
+  const type = METHOD_TYPES[m?.type] ? m.type : 'card';
+  return {
+    id: str(m?.id, 80) || uid(),
+    name: str(m?.name, 60) || 'Card',
+    type,
+    expires: type === 'card' && /^\d{4}-(0[1-9]|1[0-2])$/.test(m?.expires || '') ? m.expires : '',
+    createdAt: str(m?.createdAt, 40) || new Date().toISOString(),
+  };
+}
+
+/** Guesses the type of a payment method from its name ("Visa ending 4242" is a card). */
+export function guessMethodType(name) {
+  if (/bank|checking|chequing|savings|account|autopay|direct debit|\bach\b|iban/i.test(name)) return 'bank';
+  if (/visa|master\s?card|amex|american express|discover|card|ending|\d{4}/i.test(name)) return 'card';
+  return 'other';
+}
+
+/**
+ * A shared plan: split between `people` (you included), where your part is a
+ * fixed `mine` or else an equal split. iPay: you pay the whole bill and the
+ * others pay you back.
+ */
+export function normalizeShare(sh) {
+  if (!sh || typeof sh !== 'object') return null;
+  const people = Math.min(50, Math.max(2, Math.round(Number(sh.people)) || 2));
+  return { people, mine: amount(sh.mine), iPay: sh.iPay !== false };
+}
+
+/** Recorded price changes: { date, from, to }, oldest first, no duplicates. */
+export function normalizePriceChanges(list) {
+  const out = [];
+  for (const c of Array.isArray(list) ? list : []) {
+    const from = amount(c?.from);
+    const to = amount(c?.to);
+    if (!isISODate(c?.date) || from == null || to == null || from === to) continue;
+    if (out.some(x => x.date === c.date)) continue;
+    out.push({ date: c.date, from, to });
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date)).slice(-60);
+}
+
+export function normalizeSub(s, today = todayISO(), methodIds) {
   const name = str(s?.name, 80) || 'Subscription';
   let status = STATUSES.includes(s?.status) ? s.status : 'active';
   const trialEnd = isISODate(s?.trialEnd) ? s.trialEnd : '';
@@ -76,6 +122,7 @@ export function normalizeSub(s, today = todayISO()) {
   const unit = UNITS[s?.unit] ? s.unit : 'month';
   // A trial's first charge is the day it ends, so its schedule starts there.
   const anchor = status === 'trial' ? trialEnd : (isISODate(s?.anchor) ? s.anchor : today);
+  const methodId = str(s?.methodId, 80);
   return {
     id: str(s?.id, 80) || uid(),
     name,
@@ -83,7 +130,9 @@ export function normalizeSub(s, today = todayISO()) {
     every, unit, anchor, status,
     trialEnd, // kept after a trial ends, for the record
     category: CATEGORIES[s?.category] ? s.category : 'other',
-    payment: str(s?.payment, 60),
+    methodId: methodIds ? (methodIds.has(methodId) ? methodId : '') : methodId,
+    share: normalizeShare(s?.share),
+    priceChanges: normalizePriceChanges(s?.priceChanges),
     url: cleanUrl(s?.url),
     notes: str(s?.notes, 2000),
     color: /^#[0-9a-f]{6}$/i.test(s?.color || '') ? s.color.toLowerCase() : colorFor(name),
@@ -95,44 +144,84 @@ export function normalizeSub(s, today = todayISO()) {
 
 export function normalizeSettings(raw) {
   const d = defaultSettings();
+  const pick = (list, v, def) => (list.includes(Number(v)) ? Number(v) : def);
   return {
     currency: CURRENCIES[raw?.currency] ? raw.currency : d.currency,
-    alertDays: ALERT_WINDOWS.includes(Number(raw?.alertDays)) ? Number(raw.alertDays) : d.alertDays,
-    upcomingDays: UPCOMING_WINDOWS.includes(Number(raw?.upcomingDays)) ? Number(raw.upcomingDays) : d.upcomingDays,
+    alertDays: pick(ALERT_WINDOWS, raw?.alertDays, d.alertDays),
+    upcomingDays: pick(UPCOMING_WINDOWS, raw?.upcomingDays, d.upcomingDays),
     weekStart: Number(raw?.weekStart) === 1 ? 1 : 0,
+    cardAlertDays: pick(CARD_ALERT_WINDOWS, raw?.cardAlertDays, d.cardAlertDays),
   };
 }
 
 export function normalizeState(raw, today) {
   if (!raw || typeof raw !== 'object') return emptyState();
+  const seenM = new Set();
+  const methods = (Array.isArray(raw.methods) ? raw.methods : [])
+    .map(normalizeMethod)
+    .filter(m => !seenM.has(m.id) && seenM.add(m.id));
+  // Older lists kept "paid with" as free text: turn each one into a payment method.
+  const byName = new Map(methods.map(m => [m.name.toLowerCase(), m]));
+  const rawSubs = (Array.isArray(raw.subs) ? raw.subs : []).map(s => {
+    const text = typeof s?.payment === 'string' ? s.payment.trim().slice(0, 60) : '';
+    if (!text || s.methodId) return s;
+    let m = byName.get(text.toLowerCase());
+    if (!m) {
+      m = normalizeMethod({ name: text, type: guessMethodType(text) });
+      methods.push(m);
+      byName.set(text.toLowerCase(), m);
+    }
+    return { ...s, methodId: m.id };
+  });
+  const ids = new Set(methods.map(m => m.id));
   const seen = new Set();
-  const subs = (Array.isArray(raw.subs) ? raw.subs : [])
-    .map(s => normalizeSub(s, today))
+  const subs = rawSubs
+    .map(s => normalizeSub(s, today, ids))
     .filter(s => !seen.has(s.id) && seen.add(s.id));
-  return { version: 1, subs, settings: normalizeSettings(raw.settings) };
+  return { version: 1, subs, methods, settings: normalizeSettings(raw.settings) };
 }
 
 // ---------- Sample list ----------
 
 export function sampleState(today = todayISO()) {
   const d = n => addDays(today, n);
-  const raw = [
-    { name: 'Streamly Premium', amount: 17.99, unit: 'month', anchor: d(5), category: 'streaming', payment: 'Visa ending 4242', url: 'https://example.com/account' },
-    { name: 'Tunebox Family', amount: 16.99, unit: 'month', anchor: d(12), category: 'music', payment: 'Visa ending 4242' },
-    { name: 'CloudVault 2 TB', amount: 9.99, unit: 'month', anchor: d(2), category: 'cloud', payment: 'Apple ID' },
-    { name: 'The Daily Ledger', amount: 4, unit: 'week', anchor: d(3), category: 'news', payment: 'Mastercard ending 0019', notes: 'Digital only. Ask about the student rate.' },
-    { name: 'Phone plan', amount: 35, unit: 'month', anchor: d(20), category: 'phone', payment: 'Autopay from checking' },
-    { name: 'Arcade Club', amount: 9.99, unit: 'month', anchor: d(25), category: 'gaming', payment: 'PayPal' },
-    { name: 'Domain renewal', amount: 18, unit: 'year', anchor: d(9), category: 'software', notes: 'Personal website.' },
-    { name: 'Car insurance', amount: 540, every: 6, unit: 'month', anchor: d(41), category: 'insurance', payment: 'Autopay from checking' },
-    { name: 'Password manager', amount: 35.88, unit: 'year', anchor: d(150), category: 'software', payment: 'Visa ending 4242' },
-    { name: 'PixelPro Photo Suite', amount: 22.99, unit: 'month', status: 'trial', trialEnd: d(1), category: 'software', payment: 'Visa ending 4242', url: 'https://example.com/billing', notes: 'Only needed it for the holiday cards.' },
-    { name: 'MealCrate', amount: 49.99, every: 2, unit: 'week', status: 'trial', trialEnd: d(6), category: 'food', payment: 'Mastercard ending 0019' },
-    { name: 'FitLoop Coach', amount: 14.99, unit: 'month', status: 'trial', trialEnd: d(-2), category: 'fitness', payment: 'Apple ID' },
-    { name: 'Gym membership', amount: 45, unit: 'month', anchor: addMonths(today, -3), status: 'paused', category: 'fitness', notes: 'Frozen until the knee heals.' },
-    { name: 'Language app', amount: 12.99, unit: 'month', anchor: addMonths(today, -8), status: 'cancelled', cancelledOn: d(-60), category: 'education' },
+  const m = n => addMonths(today, n);
+  const ym = iso => iso.slice(0, 7);
+  const methods = [
+    { id: 'visa', name: 'Visa ending 4242', type: 'card', expires: ym(m(1)) },
+    { id: 'mc', name: 'Mastercard ending 0019', type: 'card', expires: ym(m(20)) },
+    { id: 'bank', name: 'Checking account', type: 'bank' },
+    { id: 'apple', name: 'Apple ID', type: 'other' },
+    { id: 'paypal', name: 'PayPal', type: 'other' },
   ];
-  return normalizeState({ subs: raw, settings: defaultSettings() }, today);
+  const raw = [
+    { name: 'Streamly Premium', amount: 17.99, unit: 'month', anchor: d(5), category: 'streaming', methodId: 'visa', url: 'https://example.com/account',
+      priceChanges: [{ date: m(-9), from: 15.49, to: 17.99 }] },
+    { name: 'Tunebox Family', amount: 16.99, unit: 'month', anchor: d(12), category: 'music', methodId: 'visa',
+      share: { people: 4, iPay: true }, notes: 'Shared with Sam, Priya and Jo. They pay me back each month.',
+      priceChanges: [{ date: m(-3), from: 14.99, to: 16.99 }] },
+    { name: 'CloudVault 2 TB', amount: 9.99, unit: 'month', anchor: d(2), category: 'cloud', methodId: 'apple' },
+    { name: 'The Daily Ledger', amount: 4, unit: 'week', anchor: d(3), category: 'news', methodId: 'mc', notes: 'Digital only. Ask about the student rate.' },
+    { name: 'Family phone plan', amount: 70, unit: 'month', anchor: d(20), category: 'phone', methodId: 'bank', share: { people: 2, iPay: true } },
+    { name: 'Arcade Club', amount: 9.99, unit: 'month', anchor: d(25), category: 'gaming', methodId: 'paypal', share: { people: 2, mine: 5, iPay: false }, notes: 'Alex pays; I send $5.' },
+    { name: 'Domain renewal', amount: 18, unit: 'year', anchor: d(9), category: 'software', methodId: 'visa', notes: 'Personal website.' },
+    { name: 'Car insurance', amount: 540, every: 6, unit: 'month', anchor: d(41), category: 'insurance', methodId: 'bank',
+      priceChanges: [{ date: m(-5), from: 486, to: 540 }] },
+    { name: 'Password manager', amount: 35.88, unit: 'year', anchor: d(150), category: 'software', methodId: 'visa',
+      priceChanges: [{ date: m(-14), from: 29.88, to: 35.88 }] },
+    { name: 'PixelPro Photo Suite', amount: 22.99, unit: 'month', status: 'trial', trialEnd: d(1), category: 'software', methodId: 'visa', url: 'https://example.com/billing', notes: 'Only needed it for the holiday cards.' },
+    { name: 'MealCrate', amount: 49.99, every: 2, unit: 'week', status: 'trial', trialEnd: d(6), category: 'food', methodId: 'mc' },
+    { name: 'FitLoop Coach', amount: 14.99, unit: 'month', status: 'trial', trialEnd: d(-2), category: 'fitness', methodId: 'apple' },
+    { name: 'Gym membership', amount: 45, unit: 'month', anchor: m(-3), status: 'paused', category: 'fitness', methodId: 'bank', notes: 'Frozen until the knee heals.' },
+    { name: 'Language app', amount: 12.99, unit: 'month', anchor: m(-8), status: 'cancelled', cancelledOn: d(-60), category: 'education', methodId: 'visa' },
+  ];
+  // Fresh ids, so loading the sample twice never clashes.
+  const idMap = Object.fromEntries(methods.map(x => [x.id, uid()]));
+  return normalizeState({
+    methods: methods.map(x => ({ ...x, id: idMap[x.id] })),
+    subs: raw.map(x => ({ ...x, methodId: idMap[x.methodId] || '' })),
+    settings: defaultSettings(),
+  }, today);
 }
 
 // ---------- The store ----------
@@ -155,6 +244,7 @@ export function createStore(storage = globalThis.localStorage) {
     listeners.forEach(l => l(state));
     return result;
   }
+  const methodIds = () => new Set(state.methods.map(m => m.id));
 
   return {
     get state() { return state; },
@@ -162,15 +252,25 @@ export function createStore(storage = globalThis.localStorage) {
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     isEmpty: () => !state.subs.length,
     sub: id => state.subs.find(s => s.id === id) || null,
+    method: id => state.methods.find(m => m.id === id) || null,
 
     /** Adds or updates. A cancelled one without a cancelledOn date gets today's. */
     saveSub(data, today = todayISO()) {
       return commit(s => {
         const i = s.subs.findIndex(x => x.id === data.id);
         const prev = i >= 0 ? s.subs[i] : null;
-        const sub = normalizeSub({ ...(prev || {}), ...data, updatedAt: new Date().toISOString() }, today);
+        const sub = normalizeSub({ ...(prev || {}), ...data, updatedAt: new Date().toISOString() }, today, methodIds());
         if (i >= 0) s.subs[i] = sub; else s.subs.push(sub);
         return sub;
+      });
+    },
+    /** Adds several at once (from a statement import). Returns them. */
+    addSubs(list, today = todayISO()) {
+      return commit(s => {
+        const ids = methodIds();
+        const added = list.map(x => normalizeSub({ ...x, id: undefined }, today, ids));
+        s.subs.push(...added);
+        return added;
       });
     },
     setStatus(id, status, today = todayISO()) {
@@ -181,6 +281,14 @@ export function createStore(storage = globalThis.localStorage) {
     /** A trial the user wants: it becomes a paid plan from the day the trial ended. */
     keepTrial(id, today) { return this.setStatus(id, 'active', today); },
     cancel(id, today) { return this.setStatus(id, 'cancelled', today); },
+    /** Records a new price from `date` on, keeping the old one in the history. */
+    changePrice(id, to, date = todayISO()) {
+      const sub = state.subs.find(x => x.id === id);
+      const next = amount(to);
+      if (!sub || next == null || next === sub.amount) return sub;
+      const changes = sub.priceChanges.filter(c => c.date !== date);
+      return this.saveSub({ ...sub, amount: next, priceChanges: [...changes, { date, from: sub.amount, to: next }] });
+    },
     /** Removes one; returns what undo needs. */
     removeSub(id) {
       return commit(s => {
@@ -192,6 +300,41 @@ export function createStore(storage = globalThis.localStorage) {
     },
     restoreSub({ sub, index }) {
       commit(s => { if (!s.subs.some(x => x.id === sub.id)) s.subs.splice(Math.min(index, s.subs.length), 0, sub); });
+    },
+
+    saveMethod(data) {
+      return commit(s => {
+        const i = s.methods.findIndex(m => m.id === data.id);
+        const m = normalizeMethod({ ...(i >= 0 ? s.methods[i] : {}), ...data });
+        if (i >= 0) s.methods[i] = m; else s.methods.push(m);
+        return m;
+      });
+    },
+    /** Removes a payment method; its subscriptions keep going with none set. Returns what undo needs. */
+    removeMethod(id) {
+      return commit(s => {
+        const index = s.methods.findIndex(m => m.id === id);
+        if (index < 0) return null;
+        const [method] = s.methods.splice(index, 1);
+        const subIds = s.subs.filter(x => x.methodId === id).map(x => x.id);
+        s.subs.forEach(x => { if (x.methodId === id) x.methodId = ''; });
+        return { method, index, subIds };
+      });
+    },
+    restoreMethod({ method, index, subIds }) {
+      commit(s => {
+        if (!s.methods.some(m => m.id === method.id)) s.methods.splice(Math.min(index, s.methods.length), 0, method);
+        s.subs.forEach(x => { if (subIds.includes(x.id)) x.methodId = method.id; });
+      });
+    },
+    /** Moves subscriptions to another payment method ('' for none). Returns how many moved. */
+    moveSubs(ids, toId) {
+      const to = toId && state.methods.some(m => m.id === toId) ? toId : '';
+      return commit(s => {
+        let n = 0;
+        s.subs.forEach(x => { if (ids.includes(x.id) && x.methodId !== to) { x.methodId = to; x.updatedAt = new Date().toISOString(); n++; } });
+        return n;
+      });
     },
 
     setSettings(patch) {

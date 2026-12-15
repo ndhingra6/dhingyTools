@@ -56,8 +56,13 @@ test('CSV cells are quoted and formulas defused', () => {
   assert.equal(csvCell('=HYPERLINK("x")'), `"'=HYPERLINK(""x"")"`);
   assert.equal(csvCell('-12.50'), '-12.50');
   assert.equal(csvCell('@cmd'), "'@cmd");
-  const csv = toCSV(sampleState(today).subs, { currency: 'USD', today });
+  const st = sampleState(today);
+  const csv = toCSV(st.subs, { currency: 'USD', today, methods: st.methods });
   const lines = csv.trim().split('\r\n');
   assert.equal(lines.length, 15);
-  assert.match(lines[0], /^Name,Status,Category,Price/);
+  assert.match(lines[0], /^Name,Status,Category,Price,Your share/);
+  const tunebox = lines.find(l => l.startsWith('Tunebox Family'));
+  assert.match(tunebox, /,16\.99,4\.25,4,/);
+  assert.match(tunebox, /Visa ending 4242/);
+  assert.match(tunebox, /: 14\.99 to 16\.99/);
 });

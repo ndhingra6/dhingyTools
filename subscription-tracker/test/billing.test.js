@@ -4,6 +4,8 @@ import { addMonths, addDays, daysBetween, monthGrid, isISODate } from '../public
 import {
   nthCharge, firstIndexFrom, nextCharge, lastCharge, chargesBetween, monthlyCost, yearlyCost,
   totals, upcoming, dueSummary, trialAlerts, endedTrials, phase, cycleLabel, cycleShort, cycleKey,
+  myShare, fullYearlyCost, chargedEach, monthlyCharged, priceOn, priceTrend, priceRises,
+  cardEnd, cardState, cardAlerts, byMethod, chargesInRange,
 } from '../public/js/billing.js';
 
 const today = '2026-12-14';
@@ -151,4 +153,75 @@ test('cycle labels', () => {
   assert.equal(cycleShort(10, 'day'), '/10 days');
   assert.equal(cycleKey(2, 'week'), 'biweekly');
   assert.equal(cycleKey(4, 'week'), 'custom');
+});
+
+test('shared plans: totals count your share; others owe you when you pay the bill', () => {
+  const equal = sub({ name: 'Family', amount: 20, share: { people: 4, mine: null, iPay: true } });
+  const fixed = sub({ name: 'Split', amount: 10, share: { people: 2, mine: 3, iPay: false } });
+  assert.equal(myShare(equal), 5);
+  assert.equal(monthlyCost(equal), 5);
+  assert.equal(fullYearlyCost(equal), 240);
+  assert.equal(myShare(fixed), 3);
+  assert.equal(chargedEach(equal), 20, 'you pay the whole bill');
+  assert.equal(chargedEach(fixed), 3, 'someone else pays; you send your share');
+  assert.equal(monthlyCharged(equal), 20);
+  const t = totals([equal, fixed, sub({ name: 'Solo', amount: 8 })], today);
+  assert.equal(t.monthly, 5 + 3 + 8);
+  assert.equal(t.shared, 2);
+  assert.equal(t.owedMonthly, 15);
+  assert.equal(t.sharedSavedMonthly, 15 + 7);
+  const items = upcoming([equal, fixed], '2026-12-14', 0);
+  assert.deepEqual(items.map(i => [i.sub.name, i.amount, i.price]), [['Family', 20, 20], ['Split', 3, 10]]);
+});
+
+test('price history: the price on a date, the trend over a year, rises', () => {
+  const s = sub({ name: 'Rising', amount: 18, anchor: '2026-01-05', priceChanges: [{ date: '2026-03-05', from: 15, to: 16.5 }, { date: '2026-09-05', from: 16.5, to: 18 }] });
+  assert.equal(priceOn(s, '2026-02-05'), 15);
+  assert.equal(priceOn(s, '2026-03-05'), 16.5);
+  assert.equal(priceOn(s, '2026-12-05'), 18);
+  assert.deepEqual(chargesInRange([s], '2026-02-01', '2026-03-31', today).map(i => i.amount), [15, 16.5]);
+  const tr = priceTrend(s, today);
+  assert.equal(tr.from, 15);
+  assert.equal(tr.to, 18);
+  assert.equal(tr.since, '2026-03-05');
+  assert.ok(tr.up);
+  assert.equal(Math.round(tr.pct * 100), 20);
+  assert.equal(tr.yearlyExtra, 36);
+  const old = sub({ name: 'Old', amount: 10, priceChanges: [{ date: '2025-06-01', from: 8, to: 10 }] });
+  assert.equal(priceTrend(old, today), null, 'older than a year');
+  const down = sub({ name: 'Down', amount: 8, priceChanges: [{ date: '2026-10-01', from: 10, to: 8 }] });
+  assert.equal(priceTrend(down, today).up, false);
+  const shared = sub({ name: 'Fixed share', amount: 20, share: { people: 2, mine: 6, iPay: false }, priceChanges: [{ date: '2026-10-01', from: 16, to: 20 }] });
+  assert.equal(priceTrend(shared, today).yearlyExtra, 0, 'a fixed share does not go up with the price');
+  const rises = priceRises([s, old, down, shared, sub({ name: 'Gone', status: 'cancelled', cancelledOn: '2026-11-01', amount: 9, priceChanges: [{ date: '2026-10-01', from: 5, to: 9 }] })], today);
+  assert.deepEqual(rises.map(r => r.sub.name), ['Rising', 'Fixed share']);
+});
+
+test('cards: expiry is the end of the month; alerts list the plans still on them', () => {
+  const visa = { id: 'v', name: 'Visa', type: 'card', expires: '2027-01' };
+  const old = { id: 'o', name: 'Old card', type: 'card', expires: '2026-11' };
+  const bank = { id: 'b', name: 'Bank', type: 'bank', expires: '' };
+  const later = { id: 'l', name: 'Later', type: 'card', expires: '2029-05' };
+  assert.equal(cardEnd(visa), '2027-01-31');
+  assert.equal(cardEnd(bank), null);
+  assert.equal(cardState(visa, today, 60), 'expiring');
+  assert.equal(cardState(old, today, 60), 'expired');
+  assert.equal(cardState(later, today, 60), 'ok');
+  assert.equal(cardState(bank, today, 60), null);
+  const subs = [
+    sub({ name: 'A', amount: 10, methodId: 'v' }),
+    sub({ name: 'B', amount: 120, unit: 'year', methodId: 'v' }),
+    sub({ name: 'C', amount: 5, methodId: 'o', status: 'cancelled', cancelledOn: '2026-10-01' }),
+    sub({ name: 'D', amount: 7, methodId: 'b' }),
+    sub({ name: 'E', amount: 3 }),
+  ];
+  const alerts = cardAlerts([visa, old, bank, later], subs, today, 60);
+  assert.equal(alerts.length, 1, 'the old card has only a cancelled plan');
+  assert.equal(alerts[0].daysLeft, 48);
+  assert.equal(alerts[0].monthly, 20);
+  assert.deepEqual(alerts[0].subs.map(s => s.name), ['A', 'B']);
+  assert.equal(cardAlerts([visa], subs, today, 30).length, 0);
+  const groups = byMethod([visa, bank], subs, today);
+  assert.deepEqual(groups.rows.map(r => r.subs.length), [2, 1]);
+  assert.deepEqual(groups.none.subs.map(s => s.name), ['E']);
 });

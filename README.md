@@ -5,7 +5,7 @@ A personal landing page linking to my own tools. The whole site is one self-cont
 - `index.html` – the landing page: a grid of tool cards with info pop-outs.
 - `friend-atlas/` – source for the Friend Atlas app. `friend-atlas/public/` runs as a free static web app on GitHub Pages.
 - `gift-planner/` – the Gift Planner app (people, occasions, budgets, gift ideas and bought/wrapped status). `gift-planner/public/` is the static site. See `gift-planner/README.md`.
-- `subscription-tracker/` – the Subscription Tracker app (recurring charges, renewal dates, monthly and yearly totals, and cancel-before-the-trial-ends alerts). `subscription-tracker/public/` is the static site. See `subscription-tracker/README.md`.
+- `subscription-tracker/` – the Subscription Tracker app (recurring charges, renewal dates, monthly and yearly totals, cancel-before-the-trial-ends alerts, bank statement import, price rises, shared plans and card expiry). `subscription-tracker/public/` is the static site. See `subscription-tracker/README.md`.
 - `downloads/` – downloadable packages, e.g. `downloads/friend-atlas.zip` (the full Friend Atlas version).
 
 ## Adding or editing a tool

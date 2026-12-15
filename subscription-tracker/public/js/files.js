@@ -1,7 +1,7 @@
 // Files to download: calendar reminders (.ics) and a spreadsheet (.csv).
 // Pure string builders, unit-tested.
 import { addDays, parse } from './dates.js';
-import { phase, nextCharge, monthlyCost, yearlyCost, cycleLabel } from './billing.js';
+import { phase, nextCharge, monthlyCost, yearlyCost, cycleLabel, myShare } from './billing.js';
 import { CATEGORIES, STATUS_LABEL } from './store.js';
 import { money } from './money.js';
 
@@ -68,48 +68,51 @@ export function rruleFor({ anchor, every, unit }) {
   return rule;
 }
 
-const price = (s, currency) => `${money(s.amount, currency)} ${cycleLabel(s.every, s.unit).toLowerCase()}`;
+const price = (s, currency) => `${money(s.amount, currency)} ${cycleLabel(s.every, s.unit).toLowerCase()}${s.share ? ` (your share ${money(myShare(s), currency)})` : ''}`;
+const methodName = (s, methods = []) => methods.find(m => m.id === s.methodId)?.name || '';
 
 /**
  * A reminder to cancel before a free trial ends: an all-day event the day
  * before it ends (or today, if that's sooner), with alerts at 9am the day
  * before that and 9am on the day.
  */
-export function trialReminderEvent(s, { currency, today }) {
+export function trialReminderEvent(s, { currency, today, methods }) {
+  const paidWith = methodName(s, methods);
   const day = addDays(s.trialEnd, -1) < today ? today : addDays(s.trialEnd, -1);
   return {
     uid: `trial-${s.id}@subscription-tracker`,
     date: day,
     title: `Cancel ${s.name} before the free trial ends`,
-    description: `The free trial ends on ${s.trialEnd}. If you keep it, it costs ${price(s, currency)}.${s.url ? `\nManage or cancel: ${s.url}` : ''}${s.payment ? `\nPaid with: ${s.payment}` : ''}`,
+    description: `The free trial ends on ${s.trialEnd}. If you keep it, it costs ${price(s, currency)}.${s.url ? `\nManage or cancel: ${s.url}` : ''}${paidWith ? `\nPaid with: ${paidWith}` : ''}`,
     url: s.url,
     alarms: ['-PT15H', 'PT9H'],
   };
 }
 
-export function trialReminderICS(s, { currency, today, now = new Date() }) {
-  return calendar([trialReminderEvent(s, { currency, today })], now);
+export function trialReminderICS(s, { currency, today, methods, now = new Date() }) {
+  return calendar([trialReminderEvent(s, { currency, today, methods })], now);
 }
 
 /**
  * Every subscription that is charging or in a free trial, as repeating
  * all-day events on its payment dates, plus a cancel reminder per trial.
  */
-export function renewalsICS(subs, { currency, today, now = new Date() }) {
+export function renewalsICS(subs, { currency, today, methods, now = new Date() }) {
   const events = [];
   for (const s of subs) {
     const p = phase(s, today);
     if (p === 'paused' || p === 'cancelled') continue;
+    const paidWith = methodName(s, methods);
     events.push({
       uid: `renew-${s.id}@subscription-tracker`,
       date: s.anchor,
       title: `${s.name} · ${money(s.amount, currency)}`,
-      description: `${s.name} renews: ${price(s, currency)}.${s.payment ? `\nPaid with: ${s.payment}` : ''}${s.url ? `\nManage: ${s.url}` : ''}`,
+      description: `${s.name} renews: ${price(s, currency)}.${paidWith ? `\nPaid with: ${paidWith}` : ''}${s.url ? `\nManage: ${s.url}` : ''}`,
       url: s.url,
       rrule: rruleFor(s),
       alarms: ['-PT15H'],
     });
-    if (p === 'trial') events.push(trialReminderEvent(s, { currency, today }));
+    if (p === 'trial') events.push(trialReminderEvent(s, { currency, today, methods }));
   }
   return calendar(events, now);
 }
@@ -123,11 +126,14 @@ export function csvCell(v) {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-export function toCSV(subs, { currency, today }) {
-  const head = ['Name', 'Status', 'Category', 'Price', 'Currency', 'Billing', 'Per month', 'Per year', 'Next payment', 'Trial ends', 'Cancelled on', 'Paid with', 'Link', 'Notes'];
+export function toCSV(subs, { currency, today, methods = [] }) {
+  const head = ['Name', 'Status', 'Category', 'Price', 'Your share', 'Shared between', 'Currency', 'Billing', 'Per month (you)', 'Per year (you)',
+    'Next payment', 'Trial ends', 'Cancelled on', 'Paid with', 'Price changes', 'Link', 'Notes'];
   const rows = subs.map(s => [
-    s.name, STATUS_LABEL[s.status], CATEGORIES[s.category], s.amount.toFixed(2), currency, cycleLabel(s.every, s.unit),
-    monthlyCost(s).toFixed(2), yearlyCost(s).toFixed(2), nextCharge(s, today) || '', s.trialEnd, s.cancelledOn, s.payment, s.url, s.notes,
+    s.name, STATUS_LABEL[s.status], CATEGORIES[s.category], s.amount.toFixed(2), myShare(s).toFixed(2), s.share ? s.share.people : '',
+    currency, cycleLabel(s.every, s.unit), monthlyCost(s).toFixed(2), yearlyCost(s).toFixed(2),
+    nextCharge(s, today) || '', s.trialEnd, s.cancelledOn, methodName(s, methods),
+    s.priceChanges.map(c => `${c.date}: ${c.from.toFixed(2)} to ${c.to.toFixed(2)}`).join('; '), s.url, s.notes,
   ]);
   return [head, ...rows].map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createStore, normalizeSub, normalizeState, sampleState, cleanUrl, STORAGE_KEY } from '../public/js/store.js';
-import { phase, totals, trialAlerts, endedTrials } from '../public/js/billing.js';
+import { createStore, normalizeSub, normalizeState, sampleState, cleanUrl, normalizeShare, normalizePriceChanges, STORAGE_KEY } from '../public/js/store.js';
+import { phase, totals, trialAlerts, endedTrials, cardAlerts, priceRises } from '../public/js/billing.js';
 
 function memory() {
   const m = new Map();
@@ -72,7 +72,7 @@ test('remove and undo put it back where it was', () => {
 test('settings are checked against the allowed values', () => {
   const s = createStore(memory());
   s.setSettings({ currency: 'EUR', alertDays: 3, upcomingDays: 999, weekStart: 1 });
-  assert.deepEqual(s.state.settings, { currency: 'EUR', alertDays: 3, upcomingDays: 30, weekStart: 1 });
+  assert.deepEqual(s.state.settings, { currency: 'EUR', alertDays: 3, upcomingDays: 30, weekStart: 1, cardAlertDays: 60 });
   s.setSettings({ currency: 'XYZ' });
   assert.equal(s.state.settings.currency, 'USD');
 });
@@ -96,4 +96,74 @@ test('the sample list shows every kind of state', () => {
   assert.ok(trialAlerts(st.subs, today, 7).some(a => a.level === 'urgent'));
   assert.equal(endedTrials(st.subs, today).length, 1);
   assert.ok(totals(st.subs, today).monthly > 0);
+  assert.equal(st.methods.length, 5);
+  assert.ok(st.subs.every(s => !s.methodId || st.methods.some(m => m.id === s.methodId)));
+  assert.equal(cardAlerts(st.methods, st.subs, today, 60).length, 1, 'the sample Visa is about to expire');
+  assert.ok(priceRises(st.subs, today).length >= 2);
+  assert.ok(totals(st.subs, today).shared >= 2);
+});
+
+test('old lists: free-text "paid with" becomes payment methods, shared by name', () => {
+  const st = normalizeState({ subs: [
+    { id: 'a', name: 'A', payment: 'Visa ending 4242' },
+    { id: 'b', name: 'B', payment: 'visa ending 4242' },
+    { id: 'c', name: 'C', payment: 'Autopay from checking' },
+    { id: 'd', name: 'D', payment: 'PayPal' },
+    { id: 'e', name: 'E' },
+  ] }, today);
+  assert.equal(st.methods.length, 3);
+  const byName = Object.fromEntries(st.methods.map(m => [m.name, m]));
+  assert.equal(byName['Visa ending 4242'].type, 'card');
+  assert.equal(byName['Autopay from checking'].type, 'bank');
+  assert.equal(byName.PayPal.type, 'other');
+  const sub = id => st.subs.find(s => s.id === id);
+  assert.equal(sub('a').methodId, sub('b').methodId);
+  assert.equal(sub('e').methodId, '');
+  assert.ok(!('payment' in sub('a')));
+});
+
+test('payment methods: save, move subscriptions, remove and undo', () => {
+  const s = createStore(memory());
+  const visa = s.saveMethod({ name: 'Visa 4242', type: 'card', expires: '2027-01' });
+  const bank = s.saveMethod({ name: 'Checking', type: 'bank', expires: '2027-01' });
+  assert.equal(bank.expires, '', 'only cards expire');
+  assert.equal(s.saveMethod({ name: 'X', expires: '2027-13' }).expires, '');
+  const a = s.saveSub({ name: 'A', methodId: visa.id }, today);
+  const b = s.saveSub({ name: 'B', methodId: 'ghost' }, today);
+  assert.equal(a.methodId, visa.id);
+  assert.equal(b.methodId, '', 'unknown method ids are dropped');
+  assert.equal(s.moveSubs([a.id, b.id], bank.id), 2);
+  assert.ok(s.state.subs.every(x => x.methodId === bank.id));
+  const undo = s.removeMethod(bank.id);
+  assert.ok(s.state.subs.every(x => x.methodId === ''));
+  s.restoreMethod(undo);
+  assert.ok(s.state.subs.every(x => x.methodId === bank.id));
+  assert.deepEqual(s.state.methods.map(m => m.name), ['Visa 4242', 'Checking', 'X'], 'restored in its place');
+});
+
+test('price changes are recorded, sorted and checked', () => {
+  const s = createStore(memory());
+  const a = s.saveSub({ name: 'A', amount: 10 }, today);
+  const b = s.changePrice(a.id, 12, '2026-11-01');
+  assert.equal(b.amount, 12);
+  assert.deepEqual(b.priceChanges, [{ date: '2026-11-01', from: 10, to: 12 }]);
+  assert.equal(s.changePrice(a.id, 12, '2026-12-01').priceChanges.length, 1, 'same price is not a change');
+  const clean = normalizePriceChanges([{ date: '2026-05-01', from: 8, to: 10 }, { date: 'bad', from: 1, to: 2 }, { date: '2026-01-01', from: 5, to: 5 }, { date: '2026-02-01', from: 7, to: 8 }]);
+  assert.deepEqual(clean.map(c => c.date), ['2026-02-01', '2026-05-01']);
+});
+
+test('shared plans: people 2 to 50, an optional fixed share, who pays', () => {
+  assert.equal(normalizeShare(null), null);
+  assert.deepEqual(normalizeShare({ people: 4 }), { people: 4, mine: null, iPay: true });
+  assert.deepEqual(normalizeShare({ people: 1, mine: '5', iPay: false }), { people: 2, mine: 5, iPay: false });
+  assert.equal(normalizeShare({ people: 500 }).people, 50);
+});
+
+test('adding many at once from an import', () => {
+  const s = createStore(memory());
+  const m = s.saveMethod({ name: 'Visa' });
+  const added = s.addSubs([{ name: 'A', amount: 5, methodId: m.id, id: 'keep-me-not' }, { name: 'B', amount: 7 }], today);
+  assert.equal(added.length, 2);
+  assert.notEqual(added[0].id, 'keep-me-not');
+  assert.equal(s.state.subs[0].methodId, m.id);
 });
