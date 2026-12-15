@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Party Planner</title>
+<meta name="description" content="Plan a party: guests claim dishes and supplies through a share link, you see the headcount, and what nobody's bringing goes on your shopping list.">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<script src="js/palette.js"></script>
+<link rel="stylesheet" href="css/app.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<a class="skip" href="#view">Skip to content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#/"><span class="brand-mark" aria-hidden="true">🎉</span><span>Party Planner<small>Who's coming and who's bringing what</small></span></a>
+    <a class="home-link" href="../../">← dhingyTools</a>
+  </div>
+</header>
+<main id="view" class="wrap" tabindex="-1">
+  <noscript><p class="card empty">Party Planner needs JavaScript turned on.</p></noscript>
+</main>
+<footer class="foot">
+  <span>Your parties are saved in this browser only.</span>
+  <button type="button" class="linkish" id="backup-btn">Download a backup</button>
+  <button type="button" class="linkish" id="restore-btn">Restore a backup</button>
+</footer>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

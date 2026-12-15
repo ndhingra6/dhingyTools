@@ -1,0 +1,15 @@
+{
+  "name": "party-planner",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Plan a party: guests claim dishes and supplies through a share link, with a headcount and what's left sent to Shopping List. Optional tiny server for live answers.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "test": "node --disable-warning=ExperimentalWarning --test",
+    "serve": "node scripts/serve.mjs",
+    "start": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning server/index.js"
+  }
+}

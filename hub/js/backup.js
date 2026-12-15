@@ -65,6 +65,10 @@ export const APPS = [
     id: 'expiry-tracker', name: 'Document & ID Expiry Tracker', prefixes: ['expiry-tracker:'], main: 'expiry-tracker:v1',
     summary: d => plural(len(d?.items), 'expiry date'),
   },
+  {
+    id: 'party-planner', name: 'Party Planner', prefixes: ['party-planner:'], main: 'party-planner:v1',
+    summary: d => plural(len(d?.parties), 'party', 'parties'),
+  },
 ];
 
 /**

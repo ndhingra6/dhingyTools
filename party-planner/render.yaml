@@ -1,0 +1,27 @@
+# Render Blueprint for the optional Party Planner server: one web service plus
+# a 1 GB disk that keeps the SQLite database between deploys. In the Render
+# dashboard choose New > Blueprint, pick this repository and point it at
+# party-planner/render.yaml. Then put the service's address in
+# public/js/config.js (serverUrl). See README.md.
+services:
+  - type: web
+    name: party-planner
+    runtime: node
+    rootDir: party-planner
+    plan: starter # disks need a paid instance type
+    buildCommand: echo "no dependencies to install"
+    startCommand: npm start
+    healthCheckPath: /api/health
+    disk:
+      name: data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_PATH
+        value: /var/data/party-planner.db
+      - key: ALLOWED_ORIGINS
+        value: https://ndhingra6.github.io
+      - key: TRUST_PROXY
+        value: "true"
