@@ -57,6 +57,10 @@ export const APPS = [
     id: 'vehicle-log', name: 'Vehicle Log', prefixes: ['vehicle-log:'], main: 'vehicle-log:v1',
     summary: d => `${plural(len(d?.vehicles), 'vehicle')}, ${plural(len(d?.entries), 'log entry', 'log entries')}`,
   },
+  {
+    id: 'trip-planner', name: 'Trip Planner', prefixes: ['trip-planner:'], main: 'trip-planner:v1',
+    summary: d => plural(len(d?.trips), 'trip'),
+  },
 ];
 
 /**
