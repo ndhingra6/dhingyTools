@@ -157,6 +157,30 @@ const TOOLS = [
     color: "#16697a"
   },
   {
+    name: "Trip Planner",
+    icon: "🧳",
+    description: "Plan a trip in one place. Start a packing list from templates (beach, ski, work trip, plus the basics), with clothes counted for the nights away, tick things off as you pack and save your own lists as templates. Lay out a day-by-day itinerary with times, places and booking references. Split the costs: add what each person paid and it works out who owes whom with the fewest payments. It also shows which friends from Friend Atlas live near where you're going. Share a trip with the people going as a link, with nothing sent to a server.",
+    cost: "Free.",
+    requirements: "Any modern browser. Trips are saved only in the browser you use, so download a backup from time to time. Friends nearby come from Friend Atlas in the same browser.",
+    url: "trip-planner/public/",
+    color: "#225f99"
+  },
+  {
+    name: "Document & ID Expiry Tracker",
+    icon: `<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+             <rect x="6" y="14" width="40" height="30" rx="4"/>
+             <circle cx="18" cy="27" r="5"/>
+             <path d="M11 38c1.5-3.5 4-5 7-5s5.5 1.5 7 5M30 24h10M30 31h7"/>
+             <circle cx="45" cy="45" r="13" fill="#3a6fb0" stroke="var(--surface)" stroke-width="2"/>
+             <path d="M45 38v7.5l5 3" stroke="var(--surface)" stroke-width="2.6"/>
+           </svg>`,
+    description: "Every expiry date the family has to remember, in one list: passports, driver's licenses, car registration, insurance renewals and memberships like Costco or Sam's Club. Each one gets a sensible \"start renewing\" date (about 9 months ahead for a passport, a month for registration), a note of whose it is, and a nudge on the home page's Coming up when it's time. Mark something renewed and enter the new date, or mark the renewal as sent while you wait. A timeline shows every date year by year, and the dates go into Google or Apple Calendar as an .ics file. It keeps dates and names only, never ID, licence, policy or member numbers.",
+    cost: "Free.",
+    requirements: "Any modern browser. Your dates are saved only in the browser you use, so download a backup from time to time.",
+    url: "expiry-tracker/public/",
+    color: "#3a6fb0"
+  },
+  {
     name: "Shopping List",
     icon: "🛒",
     description: "One shopping list from all your tools: this week's groceries from Meal Planner (added up and sorted by aisle), gift ideas still to buy from Gift Planner (grouped by store), and the filters and parts for home jobs due in the next month from Home Maintenance Calendar. Add anything else, tick things off as you shop, then copy, share or print it.",
@@ -830,7 +854,7 @@ body.has-bg .widget { background: color-mix(in srgb, var(--surface) var(--tile-a
     <p class="bk-lead">One calendar file with the dates from all your tools, with the same reminders and repeats each tool uses. Import it once into Google, Apple or Outlook Calendar. It's a copy: download a new one after big changes (importing it again updates events rather than doubling them).</p>
     <h3>What to include</h3>
     <ul class="bk-list" id="cal-list"></ul>
-    <p class="bk-lead" id="cal-empty" hidden>Nothing to add yet. Use Gift Planner, Subscription Tracker, Home Maintenance or Vehicle Log in this browser and their dates show up here.</p>
+    <p class="bk-lead" id="cal-empty" hidden>Nothing to add yet. Use Gift Planner, Subscription Tracker, Home Maintenance, Vehicle Log or Expiry Tracker in this browser and their dates show up here.</p>
     <div class="actions"><button class="btn primary" id="cal-download">Download calendar file</button></div>
     <p class="status" id="cal-status" role="status"></p>
     <h3>Google Calendar</h3>
