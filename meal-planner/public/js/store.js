@@ -41,6 +41,7 @@ export function defaultSettings() {
     aisleFor: {}, // ingredient -> aisle, when you've moved one
     staples: ['salt', 'black pepper', 'water'],
     currency: 'USD',
+    showOccasions: true, // birthdays and occasions from Gift Planner on the week
   };
 }
 
@@ -103,6 +104,7 @@ export function normalizeSettings(raw) {
     aisleOrder: [...new Set([...order, ...d.aisleOrder])],
     aisleFor,
     currency: CURRENCIES[raw?.currency] ? raw.currency : d.currency,
+    showOccasions: typeof raw?.showOccasions === 'boolean' ? raw.showOccasions : d.showOccasions,
     staples: Array.isArray(raw?.staples) ? [...new Set(raw.staples.map(s => str(s, 60).toLowerCase()).filter(Boolean))].slice(0, 60) : d.staples,
   };
 }
