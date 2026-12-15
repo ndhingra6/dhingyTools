@@ -10,6 +10,7 @@ import { normalizeState as normalizeMarket } from '../../marketplace-pricer/publ
 import { normalizeState as normalizeMeals } from '../../meal-planner/public/js/store.js';
 import { normalizeState as normalizeHome } from '../../home-maintenance/public/js/store.js';
 import { normalizeState as normalizeCars } from '../../vehicle-log/public/js/store.js';
+import { normalizeState as normalizeExpiry, nameOf as expiryName } from '../../expiry-tracker/public/js/store.js';
 
 const join = (...xs) => xs.flat().filter(Boolean).join(' · ');
 const enc = encodeURIComponent;
@@ -82,6 +83,9 @@ export const SOURCES = [
       ...s.vehicles.map(v => ({ kind: 'Vehicle', title: v.name, detail: join([v.year, v.make, v.model].filter(Boolean).join(' '), v.plate), text: join(v.vin, v.driver, v.note, Object.values(v.glovebox)), url: `#/car/${enc(v.id)}` })),
       ...s.vehicles.flatMap(v => v.reminders.map(r => ({ kind: 'Reminder', title: `${v.name}: ${r.name}`, detail: '', text: '', url: `#/car/${enc(v.id)}` }))),
     ],
+  },  {
+    name: 'Document & ID Expiry Tracker', key: 'expiry-tracker:v1', url: 'expiry-tracker/public/', normalize: normalizeExpiry,
+    records: s => s.items.map(i => ({ kind: 'Expiry date', title: expiryName(i), detail: i.expires ? `expires ${i.expires}` : '', text: i.archived ? 'archived' : '', url: i.archived ? '#/archived' : '#/' })),
   },
 ];
 

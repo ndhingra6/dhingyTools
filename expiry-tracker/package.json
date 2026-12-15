@@ -1,0 +1,14 @@
+{
+  "name": "expiry-tracker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Expiry dates for passports, driver's licenses, car registration, insurance and memberships, with renew-by reminders and a calendar (.ics) export. Dates only, never ID numbers.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test",
+    "serve": "node scripts/serve.mjs"
+  }
+}
