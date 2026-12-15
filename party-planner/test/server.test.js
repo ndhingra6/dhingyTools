@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { openDatabase } from '../server/db.js';
-import { createHandler, keepUntil } from '../server/app.js';
+import { createHandler, keepUntil, clientIp } from '../server/app.js';
 import { createRemote } from '../public/js/remote.js';
 import { normalizeParty } from '../public/js/store.js';
 import { publicParty, makeReply, readReply, fromPublic } from '../public/js/link.js';
@@ -75,4 +75,24 @@ test('bad input, CORS and expiry', async t => {
   s.tick(40 * 86400000); // 35 days after the party date
   await assert.rejects(s.remote.getParty(id), { status: 404 });
   assert.ok(keepUntil({ d: '' }, 0) >= 180 * 86400000);
+});
+
+test('rate limits use the address the proxy saw, not one the visitor made up', async t => {
+  const req = (xff, socket = '10.0.0.1') => ({ headers: xff == null ? {} : { 'x-forwarded-for': xff }, socket: { remoteAddress: socket } });
+  assert.equal(clientIp(req('1.2.3.4, 5.6.7.8')), '10.0.0.1');
+  assert.equal(clientIp(req('1.2.3.4, 5.6.7.8'), 1), '5.6.7.8');
+  assert.equal(clientIp(req('1.2.3.4, 5.6.7.8, 9.9.9.9'), 2), '5.6.7.8');
+  assert.equal(clientIp(req('5.6.7.8'), 2), '5.6.7.8');
+  assert.equal(clientIp(req(null), 1), '10.0.0.1');
+
+  // Behind one proxy, a made-up first address doesn't get round the limit on new parties.
+  const s = await start({ trustProxy: true });
+  t.after(s.close);
+  const create = n => fetch(`${s.base}/api/parties`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': `203.0.113.${n}, 198.51.100.7` },
+    body: JSON.stringify({ party: publicParty(party), hostKey: 'k'.repeat(32) }),
+  });
+  for (let i = 0; i < 30; i++) assert.equal((await create(i)).status, 201);
+  assert.equal((await create(99)).status, 429);
 });

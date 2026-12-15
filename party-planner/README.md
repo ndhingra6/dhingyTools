@@ -26,7 +26,7 @@ The server is in `server/`. It uses only Node's own modules (Node 22.13 or newer
 3. Put that address in `public/js/config.js` as `serverUrl` (for example `serverUrl: 'https://party-planner-xxxx.onrender.com'`), commit and publish the site.
 4. If the site isn't served from `https://ndhingra6.github.io`, change `ALLOWED_ORIGINS` on the service to the site's origin (several can be separated by spaces or commas).
 
-Parties you already shared by link keep working; press "Make the guest link" on a party to put it on the server. Settings, all optional: `PORT` (default 3100), `DATABASE_PATH` (default `data/party-planner.db`), `ALLOWED_ORIGINS` (default `*`) and `TRUST_PROXY` (`true` behind Render's proxy, so rate limits see the real address). See `.env.example`.
+Parties you already shared by link keep working; press "Make the guest link" on a party to put it on the server. Settings, all optional: `PORT` (default 3100), `DATABASE_PATH` (default `data/party-planner.db`), `ALLOWED_ORIGINS` (default `*`) and `TRUST_PROXY` (`true` behind Render's proxy, so rate limits see the real address; a number when there's more than one proxy). See `.env.example`.
 
 How the server keeps things private: there are no accounts. Making a party returns a host key that stays in your browser (and in your backups); only that key can change or delete the party or read guests' notes. Each guest gets their own key in their browser for changing their answer. Keys are stored as SHA-256 hashes. Parties are deleted 30 days after their date, or 180 days after they were last changed if they have no date. Requests are rate-limited and capped at 256 KB.
 

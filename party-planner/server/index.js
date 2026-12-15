@@ -12,7 +12,7 @@ const handler = createHandler({
   db,
   options: {
     allowedOrigins: env.ALLOWED_ORIGINS || '*',
-    trustProxy: flag(env.TRUST_PROXY),
+    trustProxy: /^\d+$/.test(String(env.TRUST_PROXY || '')) ? Number(env.TRUST_PROXY) : flag(env.TRUST_PROXY),
   },
 });
 

@@ -42,6 +42,20 @@ export class Limiter {
   }
 }
 
+/**
+ * The visitor's address, for rate limits. Behind `hops` proxies (Render is 1)
+ * it's read from X-Forwarded-For counting from the right: each proxy adds the
+ * address it saw to the end, so the entries before that are whatever the
+ * visitor sent and could be made up. With no proxy, the connection's address.
+ */
+export function clientIp(req, hops = 0) {
+  const socket = req.socket?.remoteAddress || '?';
+  if (!hops) return socket;
+  const list = String(req.headers['x-forwarded-for'] || '').split(',').map(s => s.trim()).filter(Boolean);
+  if (!list.length) return socket;
+  return list.length >= hops ? list[list.length - hops] : list[0];
+}
+
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
@@ -56,7 +70,8 @@ export function keepUntil(pub, nowMs) {
  * @param db  from openDatabase()
  * @param options.allowedOrigins  space-separated origins allowed to call the API
  *        from a browser (e.g. https://ndhingra6.github.io), or '*' for any
- * @param options.trustProxy  read the client IP from X-Forwarded-For (behind Render, nginx...)
+ * @param options.trustProxy  how many proxies sit in front (true = 1, as on Render), so the
+ *        client IP is read from the right end of X-Forwarded-For; false/0 = none
  * @param options.now  clock, for tests
  */
 export function createHandler({ db, options = {} }) {
@@ -67,7 +82,8 @@ export function createHandler({ db, options = {} }) {
   const badKeys = new Limiter({ max: 30, windowMs: 15 * 60 * 1000 });
   let lastPurge = 0;
 
-  const ipOf = req => (trustProxy ? String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() : '') || req.socket.remoteAddress || '?';
+  const hops = trustProxy === true ? 1 : Math.max(0, Math.floor(Number(trustProxy) || 0));
+  const ipOf = req => clientIp(req, hops);
 
   function cors(req, res) {
     const origin = req.headers.origin;
