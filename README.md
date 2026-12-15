@@ -41,6 +41,9 @@ Above the tiles, **Coming up** lists what needs doing this week across the tools
 ## Shopping list
 The **Shopping List** tile opens `hub/shopping.html`: one list with this week's groceries from Meal Planner (added up and sorted by aisle, by Meal Planner's own code), gift ideas still to buy from Gift Planner (grouped by store) and the filters and parts for home jobs due in the next 30 days from Home Maintenance Calendar (from the filter sizes saved on appliances). Add anything else, tick things off, then copy, share or print. Ticks and added items are saved under `dt-shopping`; nothing is changed in the tools (items ticked in Meal Planner show as ticked). The code is in `hub/js/shopping.js`.
 
+## Search
+The search box at the top of the home page (press **/** to jump to it) finds things in every tool saved in this browser: friends, people, occasions and gifts, subscriptions and cards, budgets and goals, saved prints, items for sale, recipes (by name, tag or ingredient), home jobs and appliances (by model or filter size), and cars (by name, make, plate or VIN). Results open the right page of the tool. Use the arrow keys and Enter, or click. The code is in `hub/js/search.js`.
+
 ## One backup for every tool
 **Backup** (top right) lists what each tool has saved in this browser and downloads it all as one file (`dhingytools-backup-YYYY-MM-DD.json`). Open that file in the same dialog, on any device, to restore it: you see what's in it first and tick which tools to restore, and a copy of what's there now is downloaded first. Restoring a tool replaces what that browser has saved for it; tools you don't tick are left alone. The Gift Planner API key and the Home Maintenance GitHub token are never put in a backup, and uploaded background photos aren't included. The code is in `hub/js/backup.js` (tested with `cd hub && npm test`). When a new tool is added, add its storage prefix to `APPS` there.
 
