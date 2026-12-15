@@ -1,0 +1,14 @@
+{
+  "name": "3dp-cost-calculator",
+  "version": "1.0.0",
+  "private": true,
+  "description": "What a 3D print really costs: filament, electricity and machine wear, plus failed prints, your time and a selling price.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test",
+    "serve": "node scripts/serve.mjs"
+  }
+}
