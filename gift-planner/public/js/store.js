@@ -1,20 +1,32 @@
 // The gift list: people, occasions and gifts, saved in this browser's
 // localStorage. The pure helpers (normalize*, summaries, upcoming) take the
 // state as an argument and have no DOM, so they are unit-tested.
-import { isISODate, isMonthDay, nextBirthday, daysUntil, todayISO, addYears, nextOccasionDate } from './dates.js';
+import { parseISO, isISODate, isMonthDay, nextBirthday, daysUntil, todayISO, addYears, addDays, nextOccasionDate } from './dates.js';
 import { REGIONS } from './shop.js';
 
 export const STORAGE_KEY = 'gift-planner:v1';
-export const STATUSES = ['idea', 'bought', 'wrapped', 'given'];
-export const STATUS_LABEL = { idea: 'Idea', bought: 'Bought', wrapped: 'Wrapped', given: 'Given' };
+export const STATUSES = ['idea', 'ordered', 'bought', 'wrapped', 'given'];
+export const STATUS_LABEL = { idea: 'Idea', ordered: 'Ordered', bought: 'Bought', wrapped: 'Wrapped', given: 'Given' };
 /** Gifts that have been paid for, so they count as spent. */
-export const PAID = new Set(['bought', 'wrapped', 'given']);
+export const PAID = new Set(['ordered', 'bought', 'wrapped', 'given']);
+/** Gifts you have in hand (an ordered gift is still on its way). */
+export const IN_HAND = new Set(['bought', 'wrapped', 'given']);
+
+/** How many days before an occasion to order, unless a gift says otherwise. */
+export const DEFAULT_LEAD_DAYS = 7;
+/** Start reminding this many days before a gift's order-by date. */
+export const REMIND_DAYS = 7;
 
 export const PERSON_COLORS = ['#a23b4b', '#2f6b52', '#b0802a', '#3d5f8c', '#7a4d8f', '#b4613c', '#3f7f86', '#8a6a4f'];
 
 export const uid = () => (globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
 
 const str = (v, max = 500) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+const days = v => {
+  if (v === '' || v == null) return null;
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n >= 0 ? Math.min(n, 365) : null;
+};
 const amount = v => {
   if (v === '' || v == null) return null;
   const n = typeof v === 'number' ? v : Number(String(v).replace(/[^\d.]/g, ''));
@@ -22,7 +34,7 @@ const amount = v => {
 };
 
 export function emptyState() {
-  return { version: 1, people: [], occasions: [], gifts: [], settings: { region: 'us' } };
+  return { version: 1, people: [], occasions: [], gifts: [], settings: { region: 'us', leadDays: DEFAULT_LEAD_DAYS } };
 }
 
 // ---------- Validation (used for every save and for imported files) ----------
@@ -78,6 +90,8 @@ export function normalizeGift(g, peopleIds, occasionIds) {
     estimate: est && est[0] != null && est[1] != null ? est : null,
     notes: str(g?.notes, 2000),
     status: STATUSES.includes(g?.status) ? g.status : 'idea',
+    arrivesBy: isISODate(g?.arrivesBy) ? g.arrivesBy : '',
+    leadDays: days(g?.leadDays),
     source: ['manual', 'suggestion', 'live'].includes(g?.source) ? g.source : 'manual',
     createdAt: str(g?.createdAt, 40) || new Date().toISOString(),
     updatedAt: str(g?.updatedAt, 40) || new Date().toISOString(),
@@ -96,7 +110,8 @@ export function normalizeState(raw) {
     .map(g => normalizeGift(g, pIds, oIds))
     .filter(g => g.personId);
   const regionKey = REGIONS[raw.settings?.region] ? raw.settings.region : 'us';
-  return { version: 1, people, occasions, gifts, settings: { region: regionKey } };
+  const leadDays = days(raw.settings?.leadDays) ?? DEFAULT_LEAD_DAYS;
+  return { version: 1, people, occasions, gifts, settings: { region: regionKey, leadDays } };
 }
 
 // ---------- Money and progress ----------
@@ -116,7 +131,7 @@ export function budgetFor(state, occasion, personId) {
 }
 
 /** Per-person and total budget, spending and status for one occasion. */
-export function occasionSummary(state, occasion) {
+export function occasionSummary(state, occasion, now = new Date()) {
   const rows = occasion.recipients.map(r => {
     const person = state.people.find(p => p.id === r.personId);
     const gifts = state.gifts.filter(g => g.occasionId === occasion.id && g.personId === r.personId);
@@ -125,8 +140,10 @@ export function occasionSummary(state, occasion) {
     const planned = gifts.filter(g => g.status === 'idea').reduce((s, g) => s + giftAmount(g), 0);
     const budget = budgetFor(state, occasion, r.personId);
     const covered = paid.length > 0;
-    const wrapped = covered && paid.every(g => g.status !== 'bought');
-    return { person, gifts, spent, planned, budget, covered, wrapped };
+    const inHand = paid.some(g => IN_HAND.has(g.status));
+    const wrapped = covered && paid.every(g => g.status === 'wrapped' || g.status === 'given');
+    const late = gifts.some(g => deliveryInfo(state, g, now)?.kind === 'late');
+    return { person, gifts, spent, planned, budget, covered, inHand, wrapped, late };
   }).filter(r => r.person);
   const budget = rows.reduce((s, r) => s + (r.budget ?? 0), 0);
   const spent = rows.reduce((s, r) => s + r.spent, 0);
@@ -140,9 +157,55 @@ export function occasionSummary(state, occasion) {
 }
 
 export function statusCounts(gifts) {
-  const c = { idea: 0, bought: 0, wrapped: 0, given: 0 };
+  const c = { idea: 0, ordered: 0, bought: 0, wrapped: 0, given: 0 };
   for (const g of gifts) c[g.status]++;
   return c;
+}
+
+// ---------- Ordering and delivery ----------
+
+/** Days a gift takes to arrive: its own figure, else the list's default. */
+export function leadDaysFor(state, g) {
+  return g.leadDays ?? state.settings?.leadDays ?? DEFAULT_LEAD_DAYS;
+}
+
+/**
+ * When to order a gift, or whether an ordered gift will arrive in time.
+ * Returns null when there's nothing to say, else { kind, level, ... }:
+ *   ordered gifts: 'late' (arrives after the occasion), 'tight' (arrives on
+ *     the day), 'overdue' (expected date has passed), 'on-way'
+ *   ideas for an occasion: 'order-late' (order-by date has passed),
+ *     'order-soon' (within REMIND_DAYS), 'order-by'
+ * level is 'danger', 'warn' or 'info'. Occasions that are over are ignored.
+ */
+export function deliveryInfo(state, g, now = new Date()) {
+  const o = g.occasionId ? state.occasions.find(x => x.id === g.occasionId) : null;
+  if (o && daysUntil(o.date, now) < 0) return null;
+  if (g.status === 'ordered') {
+    if (!g.arrivesBy) return null;
+    const days = daysUntil(g.arrivesBy, now);
+    if (o && g.arrivesBy > o.date) return { kind: 'late', level: 'danger', date: g.arrivesBy, days, occasion: o, daysLate: daysUntil(g.arrivesBy, parseISO(o.date)) };
+    if (days < 0) return { kind: 'overdue', level: 'warn', date: g.arrivesBy, days, occasion: o };
+    if (o && g.arrivesBy === o.date) return { kind: 'tight', level: 'warn', date: g.arrivesBy, days, occasion: o };
+    return { kind: 'on-way', level: 'info', date: g.arrivesBy, days, occasion: o };
+  }
+  if (g.status === 'idea' && o) {
+    const date = addDays(o.date, -leadDaysFor(state, g));
+    const days = daysUntil(date, now);
+    if (days < 0) return { kind: 'order-late', level: 'danger', date, days, occasion: o };
+    if (days <= REMIND_DAYS) return { kind: 'order-soon', level: 'warn', date, days, occasion: o };
+    return { kind: 'order-by', level: 'info', date, days, occasion: o };
+  }
+  return null;
+}
+
+/** Gifts that need ordering soon or may arrive late, most urgent first. */
+export function deliveryAlerts(state, now = new Date()) {
+  const rank = { danger: 0, warn: 1 };
+  return state.gifts
+    .map(gift => ({ gift, info: deliveryInfo(state, gift, now) }))
+    .filter(x => x.info && x.info.level !== 'info')
+    .sort((a, b) => rank[a.info.level] - rank[b.info.level] || a.info.date.localeCompare(b.info.date));
 }
 
 // ---------- What's coming up ----------
@@ -185,6 +248,7 @@ export function sampleState(now = new Date()) {
   ] };
   const lastXmas = { id: uid(), name: `Christmas ${y - 1}`, type: 'christmas', date: `${y - 1}-12-25`, notes: '', recipients: [{ personId: ids.maya, budget: 100 }, { personId: ids.dev, budget: 70 }] };
   const vday = { id: uid(), name: "Valentine's Day", type: 'valentines', date: nextOccasionDate('valentines', now), notes: '', recipients: [{ personId: ids.maya, budget: 60 }] };
+  const offset = (iso, n) => addDays(iso, n);
   const md = d => { const t = new Date(now); t.setDate(t.getDate() + d); return `${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
   const raw = {
     people: [
@@ -202,10 +266,11 @@ export function sampleState(now = new Date()) {
       { personId: ids.dev, occasionId: xmas.id, title: 'Running socks (3-pack)', price: 24, status: 'wrapped' },
       { personId: ids.nana, occasionId: xmas.id, title: 'Loose-leaf tea sampler', estimate: [25, 45], status: 'idea' },
       { personId: ids.nana, occasionId: null, title: 'Kneeling garden bench', estimate: [35, 60], status: 'idea', notes: 'For spring.' },
-      { personId: ids.leo, occasionId: xmas.id, title: 'Glow-in-the-dark dinosaur skeleton kit', price: 32, status: 'bought' },
+      { personId: ids.leo, occasionId: xmas.id, title: 'Glow-in-the-dark dinosaur skeleton kit', price: 32, status: 'ordered', arrivesBy: offset(xmas.date, -4) },
+      { personId: ids.nana, occasionId: xmas.id, title: 'Large-print crossword collection', price: 18, status: 'ordered', arrivesBy: offset(xmas.date, 3), notes: 'Shipping from overseas.' },
       { personId: ids.maya, occasionId: lastXmas.id, title: 'Wool hiking socks', price: 22, status: 'given' },
     ],
-    settings: { region: 'us' },
+    settings: { region: 'us', leadDays: DEFAULT_LEAD_DAYS },
   };
   return normalizeState(raw);
 }
@@ -298,6 +363,7 @@ export function createStore(storage = globalThis.localStorage) {
     removeGift(id) { commit(s => { s.gifts = s.gifts.filter(g => g.id !== id); }); },
 
     setRegion(key) { commit(s => { s.settings.region = REGIONS[key] ? key : 'us'; }); },
+    setLeadDays(n) { commit(s => { s.settings.leadDays = days(n) ?? DEFAULT_LEAD_DAYS; }); },
 
     exportJSON() {
       return JSON.stringify({ app: 'gift-planner', exportedAt: new Date().toISOString(), ...state }, null, 2);

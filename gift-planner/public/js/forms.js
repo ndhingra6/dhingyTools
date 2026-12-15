@@ -1,7 +1,7 @@
 // Add/edit dialogs for people, occasions and gifts, plus Settings.
-import { h, icon, button, field, openDialog, dialogHead, confirmDialog, chipInput, segmented, toast, money, avatar, downloadFile } from './ui.js';
+import { h, icon, button, field, openDialog, dialogHead, confirmDialog, chipInput, segmented, toast, money, avatar, downloadFile, deliveryText } from './ui.js';
 import { store, go, now } from './ctx.js';
-import { STATUSES, STATUS_LABEL, PERSON_COLORS, nextOccasionFor, budgetFor } from './store.js';
+import { STATUSES, STATUS_LABEL, PERSON_COLORS, nextOccasionFor, budgetFor, deliveryInfo, leadDaysFor } from './store.js';
 import { OCCASION_TYPES, occasionType, nextOccasionDate, monthName, todayISO, nextBirthday, formatDate, daysUntil } from './dates.js';
 import { REGIONS, region as getRegion, safeUrl } from './shop.js';
 import { getKey, setKey } from './live.js';
@@ -157,7 +157,7 @@ export function giftDialog(gift = null, defaults = {}) {
   const people = store.state.people;
   if (!people.length) { toast('Add a person first.'); return Promise.resolve(null); }
   return openDialog(close => {
-    const title = h('input', { type: 'text', required: true, maxlength: 200, value: g.title, autofocus: defaults.focus !== 'price', placeholder: 'e.g. Pour-over coffee set' });
+    const title = h('input', { type: 'text', required: true, maxlength: 200, value: g.title, autofocus: !defaults.focus, placeholder: 'e.g. Pour-over coffee set' });
     const person = h('select', { required: true }, !g.personId ? h('option', { value: '' }, 'Choose…') : null,
       people.map(p => h('option', { value: p.id, selected: p.id === g.personId }, p.name)));
     const occasion = h('select');
@@ -167,12 +167,34 @@ export function giftDialog(gift = null, defaults = {}) {
         .filter(o => o.id === g.occasionId || (o.recipients.some(r => r.personId === pid) && daysUntil(o.date, now()) >= -30))
         .sort((a, b) => a.date.localeCompare(b.date));
       occasion.replaceChildren(h('option', { value: '' }, 'Not decided yet'),
-        list.map(o => h('option', { value: o.id, selected: o.id === g.occasionId }, `${o.name} · ${formatDate(o.date, { weekday: false })}`)));
+        ...list.map(o => h('option', { value: o.id, selected: o.id === g.occasionId }, `${o.name} · ${formatDate(o.date, { weekday: false })}`)));
     };
-    person.addEventListener('change', fillOccasions);
-    fillOccasions();
     let status = g.status;
-    const statusSeg = segmented(STATUSES.map(s => [s, STATUS_LABEL[s]]), status, v => { status = v; }, { label: 'Status' });
+    const statusSeg = segmented(STATUSES.map(s => [s, STATUS_LABEL[s]]), status, v => { status = v; drawTiming(); }, { label: 'Status' });
+
+    // Ordering: when an idea needs ordering, and when an ordered gift arrives.
+    const arrives = h('input', { type: 'date', value: g.arrivesBy || '', autofocus: defaults.focus === 'arrives', oninput: () => drawTiming() });
+    const lead = h('input', { type: 'number', inputmode: 'numeric', min: 0, max: 365, step: 1, value: g.leadDays ?? '', placeholder: String(leadDaysFor(store.state, {})), oninput: () => drawTiming() });
+    const arrivesHint = h('span', { class: 'field-hint' });
+    const leadHint = h('span', { class: 'field-hint' });
+    const arrivesField = h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'Expected arrival'), arrives, arrivesHint);
+    const leadField = h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'Days to arrive'), lead, leadHint);
+    const hintFor = (el, info, fallback) => {
+      el.textContent = info ? deliveryText(info, { long: true }) : fallback;
+      el.className = `field-hint${info && info.level !== 'info' ? ` due-${info.level}` : ''}`;
+    };
+    function drawTiming() {
+      arrivesField.hidden = status !== 'ordered';
+      leadField.hidden = status !== 'idea';
+      const draft = { status, occasionId: occasion.value || null, arrivesBy: arrives.value, leadDays: lead.value === '' ? null : Math.max(0, Math.round(+lead.value)) };
+      const info = deliveryInfo(store.state, draft, now());
+      if (status === 'ordered') hintFor(arrivesHint, info, arrives.value ? '' : 'From your order confirmation. You’ll get a warning if it won’t arrive in time.');
+      if (status === 'idea') hintFor(leadHint, info, occasion.value ? '' : 'Pick an occasion to see when to order.');
+    }
+    person.addEventListener('change', () => { fillOccasions(); drawTiming(); });
+    occasion.addEventListener('change', drawTiming);
+    fillOccasions();
+    drawTiming();
     const price = numberInput(g.price, { placeholder: g.estimate ? `about ${money(g.estimate[0])}–${money(g.estimate[1])}` : 'What it cost', autofocus: defaults.focus === 'price' });
     const url = h('input', { type: 'url', maxlength: 2000, value: g.url, placeholder: 'https://…' });
     const notes = h('textarea', { rows: 2, maxlength: 2000, placeholder: 'Size, colour, where you saw it…' }, g.notes);
@@ -182,7 +204,8 @@ export function giftDialog(gift = null, defaults = {}) {
       if (!title.value.trim()) { title.focus(); return; }
       if (!person.value) { person.focus(); return; }
       if (url.value && !safeUrl(url.value)) { url.setCustomValidity('Use a link that starts with https://'); url.reportValidity(); return; }
-      const saved = store.saveGift({ ...g, title: title.value, personId: person.value, occasionId: occasion.value || null, status, price: price.value, url: safeUrl(url.value), notes: notes.value });
+      const saved = store.saveGift({ ...g, title: title.value, personId: person.value, occasionId: occasion.value || null, status, price: price.value, url: safeUrl(url.value), notes: notes.value,
+        arrivesBy: arrives.value, leadDays: lead.value });
       toast(isNew ? 'Gift saved' : 'Saved');
       close(saved);
     };
@@ -192,7 +215,8 @@ export function giftDialog(gift = null, defaults = {}) {
       field('Gift', title),
       h('div', { class: 'grid2' }, field('For', person), field('Occasion', occasion)),
       field('Status', statusSeg),
-      h('div', { class: 'grid2' }, field('Price', price, 'Counts toward the budget once bought.'), field('Link', url)),
+      leadField, arrivesField,
+      h('div', { class: 'grid2' }, field('Price', price, 'Counts toward the budget once ordered or bought.'), field('Link', url)),
       field('Notes', notes),
       h('div', { class: 'dlg-actions' },
         !isNew ? button('Delete', { kind: 'ghost danger-text', ico: 'trash', onclick: async () => {
@@ -204,13 +228,17 @@ export function giftDialog(gift = null, defaults = {}) {
   }, { label: isNew ? 'Add a gift idea' : 'Edit gift' });
 }
 
-const NEXT = { idea: 'bought', bought: 'wrapped', wrapped: 'given' };
+const NEXT = { idea: 'ordered', ordered: 'bought', bought: 'wrapped', wrapped: 'given' };
 export const nextStatus = s => NEXT[s] || null;
-export const advanceLabel = s => ({ idea: 'Mark bought', bought: 'Mark wrapped', wrapped: 'Mark given' })[s];
+export const advanceLabel = s => ({ idea: 'Mark ordered', ordered: 'Mark arrived', bought: 'Mark wrapped', wrapped: 'Mark given' })[s];
 
-/** Moves a gift to its next status; asks for the price when it's first bought. */
+/**
+ * Moves a gift to its next status. Asks for the price when it's first paid
+ * for, and for the expected arrival date when it's ordered.
+ */
 export function advanceGift(g, to = nextStatus(g.status)) {
   if (!to) return;
+  if (to === 'ordered' && !g.arrivesBy) { giftDialog(g, { status: to, focus: g.price == null ? 'price' : 'arrives' }); return; }
   if (to !== 'idea' && g.status === 'idea' && g.price == null) { giftDialog(g, { status: to, focus: 'price' }); return; }
   store.setStatus(g.id, to);
   toast(`${g.title}: ${STATUS_LABEL[to].toLowerCase()}`, { action: 'Undo', onAction: () => store.setStatus(g.id, g.status) });
@@ -269,7 +297,10 @@ export function settingsDialog() {
         h('div', { class: 'grid2' }, field('Light or dark', mode),
           h('label', { class: 'field toggle' }, decor, h('span', null, h('span', { class: 'field-label' }, 'Lights and snow'), h('span', { class: 'field-hint' }, 'Snow stays still if your device asks for reduced motion.'))))),
       h('section', { class: 'set' }, h('h3', null, 'Shopping'),
-        field('Store and currency', regionSel, 'Which Amazon and Google site searches open, and the currency for budgets.')),
+        field('Store and currency', regionSel, 'Which Amazon and Google site searches open, and the currency for budgets.'),
+        field('Days for a gift to arrive', h('input', { type: 'number', inputmode: 'numeric', min: 0, max: 365, step: 1, value: s.settings.leadDays,
+          onchange: e => { store.setLeadDays(e.target.value); e.target.value = store.state.settings.leadDays; } }),
+        'Gift Planner reminds you to order this many days before each occasion. You can set a different time on any gift.')),
       h('section', { class: 'set' }, h('h3', null, icon('sparkle'), ' Live search (optional)'),
         h('p', { class: 'small muted' }, 'With your own Anthropic API key, “Find gifts” can ask Claude to search the web and bring back real products with prices and links. ',
           'It sends the person’s interests, relationship and budget to Anthropic (not their name or notes), and each search is billed to your Anthropic account: usually about 10–30¢.'),

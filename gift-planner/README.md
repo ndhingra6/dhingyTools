@@ -5,7 +5,8 @@ Plan gifts for everyone on your list, all year round. It's a static web app with
 - **People:** name, relationship, birthday, interests, usual budget, notes (sizes, colours, things to avoid).
 - **Occasions:** Christmas, Hanukkah, Diwali, Eid, Lunar New Year, Valentine's Day, Mother's and Father's Day, birthdays, anniversaries, weddings and more. Each person can have their own budget for each occasion. Use "Repeat next year" to copy an occasion to next year.
 - **Ideas through the year:** jot an idea down when you hear it, then add it to an occasion later.
-- **Status:** each gift moves through Idea → Bought → Wrapped → Given. Use the board (drag and drop) or the button on each gift. Each occasion shows who still needs a gift, what's wrapped and how much you've spent against the budget.
+- **Status:** each gift moves through Idea → Ordered → Bought → Wrapped → Given. Use the board (drag and drop) or the button on each gift. Each occasion shows who still needs a gift, what's on its way, what's wrapped and how much you've spent against the budget. Bought something in a shop? Pick Bought in the gift's editor to skip Ordered.
+- **Order-by dates:** an idea for an occasion shows the date to order it by: the occasion's date minus the days it takes to arrive (7 by default; change it in Settings, or on any gift). When you mark a gift ordered, add its expected arrival date. The Overview's **Order and delivery** panel lists ideas to order within the week and orders that will arrive after the occasion, on the day itself, or are overdue.
 - **Find gifts:** turns each person's interests into gift ideas with typical prices and a budget-fit label. Every idea opens an Amazon or Google Shopping search with your budget as the price limit. Optional **live search** (below) brings back real products with prices and links.
 - **Looks:** a festive theme with soft string lights, light snow and a little greenery, in four colour schemes, with light and dark modes. You can turn the lights and snow off in Settings.
 
@@ -39,13 +40,13 @@ Everything is saved in your browser's localStorage under `gift-planner:v1`. Use 
 
 ```sh
 npm install
-npm test             # unit tests (dates, idea matching, data store)
+npm test             # unit tests (dates, idea matching, data store, delivery dates)
 npm run vendor       # rebuild public/vendor/ (Anthropic SDK bundle + Fraunces font)
 ```
 
 Layout:
 
-- `public/js/store.js`: data model, budgets and status summaries, saved to localStorage
+- `public/js/store.js`: data model, budgets, status summaries and order-by/delivery warnings, saved to localStorage
 - `public/js/dates.js`: occasion types and date maths (next birthday, Mother's Day, …)
 - `public/js/ideas.js`: the interest → gift idea library and matching
 - `public/js/shop.js`: regions, currency, Amazon and Google Shopping search links

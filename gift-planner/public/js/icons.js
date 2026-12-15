@@ -32,6 +32,7 @@ const P = {
   back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   upload: '<path d="M12 20V9M7 14l5-5 5 5M5 4h14"/>',
+  truck: '<path d="M2.8 6.5h11v9.8h-11z"/><path d="M13.8 9.5h3.9l3.5 3.6v3.2h-7.4"/><circle cx="7" cy="17.6" r="1.7"/><circle cx="17" cy="17.6" r="1.7"/>',
   bag: '<path d="M5 8h14l-1.1 12.5H6.1z"/><path d="M9 10.5V6.8a3 3 0 0 1 6 0v3.7"/>',
   note: '<path d="M6 3.5h12v17H6z"/><path d="M9 8.5h6M9 12h6M9 15.5h3.5"/>',
   wallet: '<path d="M4 7.5h14.5a1.5 1.5 0 0 1 1.5 1.5v9.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5z"/><path d="M4 7.5 15.5 4v3.5M16 13.8h.01"/>',

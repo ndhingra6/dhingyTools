@@ -1,10 +1,10 @@
 // The pages: Overview, People (and one person), Occasions (and one occasion),
 // the Gifts board and Find gifts. Each returns a fresh DOM tree; app.js
 // redraws the current page whenever the list changes.
-import { h, icon, avatar, statusPill, bar, button, linkButton, empty, money, plural, toast, chipInput, downloadFile } from './ui.js';
+import { h, icon, avatar, statusPill, bar, button, linkButton, empty, money, plural, toast, chipInput, downloadFile, deliveryChip, deliveryText } from './ui.js';
 import { store, go, now, rerender } from './ctx.js';
 import { personDialog, occasionDialog, giftDialog, planBirthday, advanceGift, advanceLabel, nextStatus, planningContext, settingsDialog } from './forms.js';
-import { STATUSES, STATUS_LABEL, occasionSummary, statusCounts, upcoming, nextOccasionFor, budgetFor } from './store.js';
+import { STATUSES, STATUS_LABEL, occasionSummary, statusCounts, upcoming, nextOccasionFor, budgetFor, deliveryInfo, deliveryAlerts } from './store.js';
 import { occasionType, daysUntil, relativeDays, formatDate, formatMonthDay, nextBirthday, todayISO } from './dates.js';
 import { suggestionsFor, normalize } from './ideas.js';
 import { amazonSearchUrl, googleShoppingUrl, safeUrl, hostLabel } from './shop.js';
@@ -28,6 +28,16 @@ function backLink(label, path) {
 function notFound(text, path, label) {
   return h('div', { class: 'stack' }, backLink(label, path), empty('search', 'Not found', text));
 }
+/** Where one person's gift for an occasion stands, from occasionSummary's row. */
+function rowState(r) {
+  if (r.wrapped) return { cls: 'is-wrapped', label: 'Wrapped' };
+  if (r.late && !r.inHand) return { cls: 'is-late', label: 'Arriving late' };
+  if (r.inHand) return { cls: 'is-covered', label: 'Bought' };
+  if (r.covered) return { cls: 'is-ordered', label: 'Ordered' };
+  return { cls: '', label: 'To get' };
+}
+const giftTiming = g => deliveryChip(deliveryInfo(store.state, g, now()));
+
 function amountText(g) {
   if (g.price != null) return money(g.price, { cents: true });
   if (g.estimate) return `~${money(g.estimate[0])}–${money(g.estimate[1])}`;
@@ -43,7 +53,7 @@ function giftRow(g, { showPerson = false, showOccasion = true } = {}) {
   const next = nextStatus(g.status);
   return h('li', { class: `gift-row st-${g.status}` },
     statusPill(g.status),
-    h('button', { type: 'button', class: 'gift-title', onclick: () => giftDialog(g), title: 'Edit' }, h('span', null, g.title), sub ? h('small', null, sub) : null),
+    h('button', { type: 'button', class: 'gift-title', onclick: () => giftDialog(g), title: 'Edit' }, h('span', null, g.title), sub ? h('small', null, sub) : null, giftTiming(g)),
     h('span', { class: 'amount' }, amountText(g)),
     url ? h('a', { class: 'icon-btn', href: url, target: '_blank', rel: 'noopener noreferrer', title: `Open on ${hostLabel(url)}`, 'aria-label': `Open the link for ${g.title}` }, icon('external')) : h('span', { class: 'icon-spacer' }),
     next ? button(advanceLabel(g.status), { kind: 'small ghost advance', ico: 'check', title: advanceLabel(g.status), onclick: () => advanceGift(g) }) : h('span', { class: 'advance-spacer' }));
@@ -70,15 +80,16 @@ export function overview() {
       h('div', { class: 'row-actions' }, button('Add an occasion', { kind: 'primary', ico: 'plus', onclick: () => occasionDialog() }))),
     h('div', { class: 'stats' },
       stat('bookmark', c.idea, 'Ideas saved', '/gifts'),
+      stat('truck', c.ordered, 'Ordered, on the way', '/gifts'),
       stat('bag', c.bought, 'Bought, to wrap', '/gifts'),
-      stat('bow', c.wrapped, 'Wrapped', '/gifts'),
-      stat('users', s.people.length, s.people.length === 1 ? 'Person' : 'People', '/people')),
+      stat('bow', c.wrapped, 'Wrapped', '/gifts')),
     h('div', { class: 'cols' },
       h('section', { class: 'tile panel' },
         h('div', { class: 'panel-head' }, h('h2', null, 'Coming up'), h('a', { href: '#/occasions', class: 'more' }, 'All occasions', icon('chevron'))),
         items.length ? h('ul', { class: 'list' }, items.slice(0, 7).map(upcomingRow))
           : h('p', { class: 'muted' }, 'Nothing in the next year. Add occasions or birthdays to see them here.')),
       h('div', { class: 'stack' },
+        deliveryPanel(),
         nextOcc ? toGetPanel(nextOcc) : null,
         quickIdea(),
         recentIdeas())));
@@ -89,7 +100,7 @@ function welcome() {
     h('section', { class: 'tile welcome' },
       h('div', { class: 'welcome-ico' }, icon('bow')),
       h('h1', null, 'Your gift list starts here'),
-      h('p', null, 'Add the people you buy for and the occasions coming up, with a budget for each. Save ideas whenever they come to you, get suggestions from each person’s interests, and follow every gift from idea to bought to wrapped.'),
+      h('p', null, 'Add the people you buy for and the occasions coming up, with a budget for each. Save ideas whenever they come to you, get suggestions from each person’s interests, and follow every gift from idea to ordered, bought and wrapped.'),
       h('div', { class: 'row-actions center' },
         button('Add a person', { kind: 'primary', ico: 'plus', onclick: () => personDialog() }),
         button('Add an occasion', { ico: 'calendar', onclick: () => occasionDialog() }),
@@ -97,7 +108,7 @@ function welcome() {
     h('div', { class: 'features' },
       feature('users', 'People and interests', 'Note what each person loves. Find gifts turns their interests into ideas, with Amazon and Google searches set to your budget.'),
       feature('calendar', 'Occasions and budgets', 'Christmas, birthdays, anniversaries and more, with a budget for each person and a running total of what you’ve spent.'),
-      feature('bow', 'Idea, bought, wrapped', 'Jot ideas down all year, then move each gift along as you buy, wrap and give it.')));
+      feature('bow', 'Idea, ordered, wrapped', 'Jot ideas down all year, get a nudge when it’s time to order, and a warning if something won’t arrive in time.')));
 }
 const feature = (ico, title, text) => h('div', { class: 'tile feature' }, h('span', { class: 'feature-ico' }, icon(ico)), h('h3', null, title), h('p', { class: 'muted' }, text));
 
@@ -123,8 +134,8 @@ function hero(o) {
       meter('Spent', sum.budget ? `${money(sum.spent)} of ${money(sum.budget)}` : money(sum.spent), bar(sum.spent, sum.budget, { tone: sum.budget ? undefined : 'muted' })))
       : h('p', { class: 'muted' }, 'No one is on this occasion yet.'),
     h('div', { class: 'hero-foot' },
-      sum.total ? h('div', { class: 'who-row' }, sum.rows.map(r => h('a', { class: `who ${r.wrapped ? 'is-wrapped' : r.covered ? 'is-covered' : ''}`, href: `#/person/${r.person.id}` },
-        avatar(r.person), h('span', { class: 'who-name' }, r.person.name), h('small', null, r.wrapped ? 'Wrapped' : r.covered ? 'Bought' : 'To get')))) : h('span'),
+      sum.total ? h('div', { class: 'who-row' }, sum.rows.map(r => { const st = rowState(r); return h('a', { class: `who ${st.cls}`, href: `#/person/${r.person.id}` },
+        avatar(r.person), h('span', { class: 'who-name' }, r.person.name), h('small', null, st.label)); })) : h('span'),
       h('div', { class: 'row-actions' },
         sum.total ? null : button('Add people', { kind: 'small', ico: 'plus', onclick: () => occasionDialog(o) }),
         linkButton('Open', `#/occasion/${o.id}`, { kind: 'small' }))));
@@ -145,6 +156,25 @@ function upcomingRow(item) {
     h('span', { class: 'occ-ico sm' }, icon('cake')),
     h('span', { class: 'grow' }, h('a', { href: `#/person/${p.id}` }, h('strong', null, `${p.name}’s birthday`)), h('small', null, when(item.date))),
     button('Plan it', { kind: 'small', onclick: () => planBirthday(p) })));
+}
+
+/** Gifts to order soon, and orders that may not arrive in time. */
+function deliveryPanel() {
+  const alerts = deliveryAlerts(store.state, now());
+  if (!alerts.length) return null;
+  return h('section', { class: 'tile panel' },
+    h('div', { class: 'panel-head' }, h('h2', null, 'Order and delivery'), alerts.length > 6 ? h('a', { href: '#/gifts', class: 'more' }, `All ${alerts.length}`, icon('chevron')) : null),
+    h('ul', { class: 'list' }, alerts.slice(0, 6).map(({ gift: g, info }) => {
+      const p = store.person(g.personId);
+      return h('li', null, h('div', { class: `row due-row due-${info.level}` },
+        p ? avatar(p, 'sm') : null,
+        h('button', { type: 'button', class: 'gift-title grow', onclick: () => giftDialog(g), title: 'Edit' },
+          h('span', null, g.title), h('small', null, [p?.name, info.occasion?.name].filter(Boolean).join(' · ')),
+          h('span', { class: `due-text due-${info.level}` }, deliveryText(info, { long: true }))),
+        g.status === 'idea' ? button('Mark ordered', { kind: 'small', ico: 'truck', onclick: () => advanceGift(g) })
+          : info.kind === 'overdue' ? button('Arrived', { kind: 'small', ico: 'check', onclick: () => advanceGift(g) })
+          : button('Edit', { kind: 'small', ico: 'edit', onclick: () => giftDialog(g) })));
+    })));
 }
 
 function toGetPanel(o) {
@@ -347,7 +377,7 @@ function occasionTile(o, { past = false } = {}) {
       occIcon(o.type),
       h('span', { class: 'grow' }, h('h3', null, o.name), h('span', { class: 'muted small' }, formatDate(o.date, { now: now() }))),
       h('span', { class: `when${days >= 0 && days <= 14 ? ' soon' : ''}` }, relativeDays(days))),
-    sum.total ? h('div', { class: 'avatars' }, sum.rows.slice(0, 7).map(r => h('span', { class: `av ${r.wrapped ? 'is-wrapped' : r.covered ? 'is-covered' : ''}`, title: `${r.person.name}: ${r.wrapped ? 'wrapped' : r.covered ? 'bought' : 'to get'}` }, avatar(r.person, 'sm'))),
+    sum.total ? h('div', { class: 'avatars' }, sum.rows.slice(0, 7).map(r => { const st = rowState(r); return h('span', { class: `av ${st.cls}`, title: `${r.person.name}: ${st.label.toLowerCase()}` }, avatar(r.person, 'sm')); }),
       sum.total > 7 ? h('span', { class: 'muted small' }, `+${sum.total - 7}`) : null)
       : h('p', { class: 'muted small' }, 'No one added yet.'),
     sum.total ? h('div', { class: 'ot-meters' },
@@ -399,7 +429,7 @@ function recipientCard(o, r) {
     h('div', { class: 'rc-head' },
       avatar(p),
       h('a', { class: 'grow', href: `#/person/${p.id}` }, h('h3', null, p.name), p.relationship ? h('small', { class: 'muted' }, p.relationship) : null),
-      h('span', { class: `state ${r.wrapped ? 'is-wrapped' : r.covered ? 'is-covered' : ''}` }, r.wrapped ? [icon('bow'), 'Wrapped'] : r.covered ? 'Bought' : 'To get')),
+      (st => h('span', { class: `state ${st.cls}` }, r.wrapped ? icon('bow') : null, st.label))(rowState(r))),
     h('div', { class: 'rc-budget' },
       h('label', { class: 'inline-field' }, h('span', null, 'Budget'), h('span', { class: 'money-in' }, budgetIn)),
       h('span', { class: `small ${left != null && left < 0 ? 'over-text' : 'muted'}` },
@@ -474,6 +504,7 @@ function giftCard(g) {
     h('div', { class: 'gc-meta' },
       p ? h('span', { class: 'gc-person' }, avatar(p, 'xs'), p.name) : null,
       o ? h('span', { class: 'gc-occ' }, o.name) : null),
+    giftTiming(g),
     h('div', { class: 'gc-foot' },
       h('span', { class: 'amount' }, amountText(g)),
       url ? h('a', { class: 'icon-btn sm', href: url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `Open the link for ${g.title}`, title: hostLabel(url) }, icon('external')) : null,
