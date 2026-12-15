@@ -8,6 +8,7 @@ A personal landing page linking to my own tools. The whole site is one self-cont
 - `subscription-tracker/` – the Subscription Tracker app (recurring charges, renewal dates, monthly and yearly totals, cancel-before-the-trial-ends alerts, bank statement import, price rises, shared plans and card expiry). `subscription-tracker/public/` is the static site. See `subscription-tracker/README.md`.
 - `budget-sleuth/` – the Budget Sleuth app (monthly budgets by category, what's left to spend a day, savings goals, subscriptions from Subscription Tracker, a yearly view, rollover, recurring rent/pay/bills and bank statement import). `budget-sleuth/public/` is the static site. It uses Subscription Tracker's billing code, so keep both folders. See `budget-sleuth/README.md`.
 - `3dp-cost-calculator/` – the 3DP Cost Calculator (cost per 3D print from filament grams, electricity and machine wear, plus a failed-print buffer, your time, extra parts and a selling price; saved printers, filaments and prints). `3dp-cost-calculator/public/` is the static site. See `3dp-cost-calculator/README.md`.
+- `vehicle-log/` – the Vehicle Log (oil changes, tire rotations, mileage and fuel for every car in the family; reminders by miles or months, whichever comes first; fuel economy, cost per mile and a calendar (.ics) export). `vehicle-log/public/` is the static site. See `vehicle-log/README.md`.
 - `downloads/` – downloadable packages, e.g. `downloads/friend-atlas.zip` (the full Friend Atlas version).
 
 ## Adding or editing a tool
