@@ -12,7 +12,7 @@ A personal landing page linking to my own tools. The whole site is one self-cont
 - `meal-planner/` – the Meal Planner (plan a week of meals from your recipes; one shopping list with ingredients added up, scaled to your servings and sorted by store aisle). `meal-planner/public/` is the static site. See `meal-planner/README.md`.
 - `home-maintenance/` – the Home Maintenance Calendar (pick your home type and appliances to get a recurring upkeep checklist, tick jobs off, a month calendar, your own tasks, and .ics export for Google or Apple Calendar). `home-maintenance/public/` is the static site. See `home-maintenance/README.md`.
 - `vehicle-log/` – the Vehicle Log (oil changes, tire rotations, mileage and fuel for every car in the family; reminders by miles or months, whichever comes first; fuel economy, cost per mile and a calendar (.ics) export). `vehicle-log/public/` is the static site. See `vehicle-log/README.md`.
-- `hub/` – the Shopping List page (`hub/shopping.html`) and code the home page uses across all the tools (the one-file backup and Coming up). `cd hub && npm test` runs its tests; `npm run serve` serves the whole site at http://localhost:8080/.
+- `hub/` – the Shopping List page (`hub/shopping.html`) and code the home page uses across all the tools (the one-file backup, Coming up and the combined calendar). `cd hub && npm test` runs its tests; `npm run serve` serves the whole site at http://localhost:8080/.
 - `downloads/` – downloadable packages, e.g. `downloads/friend-atlas.zip` (the full Friend Atlas version).
 
 ## Adding or editing a tool
@@ -34,6 +34,9 @@ The header has six color palettes (Sage, Ocean, Lavender, Rose, Amber, Slate) an
 
 ## Coming up
 Above the tiles, **Coming up** lists what needs doing this week across the tools, late things first: home jobs that are due or late (Home Maintenance), car services due (Vehicle Log), free trials ending and renewals (Subscription Tracker), gifts to order, birthdays and occasions (Gift Planner), tonight's dinner (Meal Planner) and listings due a price drop (Marketplace Pricer). Each line opens its tool. Tiles with something late or due today get a small badge. Click the heading to fold the panel away (remembered in the browser); it hides itself when nothing is coming up. It only reads each tool's saved data, using that tool's own code, so the dates match what the tool shows. The code is in `hub/js/upnext.js`.
+
+## One calendar for everything
+**Calendar** (top right) downloads one `.ics` file with the dates from Gift Planner (occasions, birthdays, order-by dates), Subscription Tracker (renewals, trials ending), Home Maintenance (every job, repeating, and warranties) and Vehicle Log (services due). Tick which tools to include. Each tool's own calendar code makes its events, so reminders and repeats match that tool's own export, and event IDs stay the same, so importing a newer file updates events instead of doubling them. The code is in `hub/js/calendar.js`.
 
 ## Shopping list
 The **Shopping List** tile opens `hub/shopping.html`: one list with this week's groceries from Meal Planner (added up and sorted by aisle, by Meal Planner's own code), gift ideas still to buy from Gift Planner (grouped by store) and the filters and parts for home jobs due in the next 30 days from Home Maintenance Calendar (from the filter sizes saved on appliances). Add anything else, tick things off, then copy, share or print. Ticks and added items are saved under `dt-shopping`; nothing is changed in the tools (items ticked in Meal Planner show as ticked). The code is in `hub/js/shopping.js`.

@@ -4,6 +4,7 @@ Price the things you're selling, mark them sold, and see what you've made. It's 
 
 - **Items:** a name, category, condition, photo, asking price, the lowest you'll take (only you see it), where it's listed and a description. Filter by for sale, sold or all, and search.
 - **Price helper:** enter what it cost new and how old it is, and it suggests a fair price, an asking price with room for offers, and a lowest price. It's a rule of thumb (see below), not a market lookup.
+- **Sell from your other tools:** the 3DP Cost Calculator (a saved print's tag button) and Home Maintenance Calendar (an appliance's tag button, for when you replace it) open Marketplace Pricer with a new item filled in: name, category, condition, age or price and a short description. Check it and press Add item; nothing is saved until you do. Other tools make that link with `public/js/prefill.js`.
 - **Pending and sold:** mark an item pending while someone's coming to look, or sold with the price, date, where it sold and any fees. Put it back on sale if a buyer falls through.
 - **What you've made:** money kept after fees, what's still for sale, how close buyers came to your asking price, days to sell, and what you got back against what things cost new. The Sold & earnings page breaks it down by month and by site.
 - **Price-drop nudges:** a listing with no price change for 14 days (you can change this) gets a "Drop to $X?" button, which never goes under your lowest price. Price drops show as "Was $X" on the item.

@@ -1,6 +1,8 @@
 // Subscription Tracker: routing, the page shell and redraws.
 import { store, today } from './ctx.js';
 import * as V from './views.js';
+import { readPrefill } from './prefill.js';
+import { subDialog } from './forms.js';
 import { wallet } from './wallet.js';
 import { importDialog } from './import.js';
 import { settingsDialog } from './forms.js';
@@ -102,5 +104,16 @@ addEventListener('keydown', e => {
   }
 });
 
+// Opened from another tool ("Track in Subscription Tracker"): start a new subscription with its details.
+function openPrefill() {
+  const start = readPrefill(location.hash);
+  if (!start) return;
+  history.replaceState(null, '', `${location.pathname}${location.search}#/`);
+  render();
+  subDialog(null, start);
+}
+addEventListener('hashchange', openPrefill);
+
 render();
+openPrefill();
 document.documentElement.classList.add('ready');

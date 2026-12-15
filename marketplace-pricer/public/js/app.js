@@ -3,6 +3,7 @@ import { store, today } from './ctx.js';
 import * as V from './views.js';
 import { settingsDialog, itemDialog } from './forms.js';
 import { h, toast, downloadFile } from './ui.js';
+import { readPrefill } from './prefill.js';
 
 const view = document.getElementById('view');
 const TITLES = { items: 'Items', sold: 'Sold & earnings', page: 'Sale page' };
@@ -72,5 +73,16 @@ document.getElementById('backup-btn').addEventListener('click', () => {
   toast('Backup downloaded');
 });
 
+// Opened from another tool's "Sell this": start a new item with its details.
+function openPrefill() {
+  const start = readPrefill(location.hash);
+  if (!start) return;
+  history.replaceState(null, '', `${location.pathname}${location.search}#/`);
+  render();
+  itemDialog(null, start);
+}
+addEventListener('hashchange', openPrefill);
+
 render();
+openPrefill();
 document.documentElement.classList.add('ready');

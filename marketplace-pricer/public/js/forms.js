@@ -30,9 +30,10 @@ export async function deleteItem(item) {
 
 // ---------- Add or edit an item ----------
 
-export function itemDialog(existing = null) {
+/** Adds or edits an item. `start`: details to fill in a new one with (from another tool). */
+export function itemDialog(existing = null, start = null) {
   return openDialog(close => {
-    const it = existing || { condition: 'good', category: 'other', status: 'listed', listedDate: today(), onPage: true };
+    const it = existing || { condition: 'good', category: 'other', status: 'listed', listedDate: today(), onPage: true, ...(start || {}) };
     let condition = it.condition;
     let status = it.status;
     let photo = it.photo || '';
@@ -108,9 +109,10 @@ export function itemDialog(existing = null) {
       close(saved);
     } },
     dialogHead(existing ? 'Edit item' : 'Add an item', close, h('span', { class: 'dlg-ico' }, icon('tag'))),
+    start?.from ? h('p', { class: 'muted small' }, icon('tag'), ` Filled in from ${start.from}. Check the details, then add it.`) : null,
     photoBox,
     h('div', { class: 'grid2' },
-      field('What is it?', h('input', { type: 'text', name: 'name', required: true, maxlength: 80, value: existing?.name || '', placeholder: 'e.g. Oak dining table', autocomplete: 'off', autofocus: !existing })),
+      field('What is it?', h('input', { type: 'text', name: 'name', required: true, maxlength: 80, value: it.name || '', placeholder: 'e.g. Oak dining table', autocomplete: 'off', autofocus: !existing })),
       field('Category', h('select', { name: 'category', onchange: drawPhoto },
         Object.entries(CATEGORIES).map(([k, c]) => h('option', { value: k, selected: k === it.category }, `${c.emoji} ${c.label}`))))),
     h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Condition'),
