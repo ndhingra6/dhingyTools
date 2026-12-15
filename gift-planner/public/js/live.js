@@ -65,7 +65,7 @@ function systemPrompt(r) {
   ].join('\n');
 }
 
-function userPrompt({ interests, relationship, budget, regionKey, exclude, hint }) {
+function userPrompt({ interests, relationship, budget, regionKey, exclude, avoid = [], age = null, hint }) {
   const r = getRegion(regionKey);
   const lines = [
     `Recipient: ${relationship || 'someone I know'}`,
@@ -73,7 +73,9 @@ function userPrompt({ interests, relationship, budget, regionKey, exclude, hint 
     budget > 0 ? `Budget: up to ${money(budget, regionKey)} (${r.currency})` : `Budget: flexible; keep most picks under ${money(100 * r.rate, regionKey)}`,
     `Shopping in: ${r.label}, prices in ${r.currency}`,
   ];
+  if (age != null && age < 18) lines.push(`Age: ${age === 0 ? 'under 1' : age} (pick things made for this age)`);
   if (exclude.length) lines.push(`Already has or planned: ${exclude.slice(0, 30).join('; ')}`);
+  if (avoid.length) lines.push(`Turned down before, so skip these and anything like them: ${avoid.slice(-30).join('; ')}`);
   if (hint) lines.push(`Note from the giver: ${hint}`);
   return lines.join('\n');
 }
@@ -118,7 +120,7 @@ function explain(err, Anthropic) {
  * Finds real products. Resolves to { products, usage } where usage is
  * { input, output, searches } summed over every request.
  */
-export async function liveSearch({ apiKey, interests, relationship = '', budget = null, regionKey = 'us', exclude = [], hint = '', signal, onProgress = () => {} }) {
+export async function liveSearch({ apiKey, interests, relationship = '', budget = null, regionKey = 'us', exclude = [], avoid = [], age = null, hint = '', signal, onProgress = () => {} }) {
   if (!apiKey) throw new LiveSearchError('Add your Anthropic API key in Settings to use live search.');
   if (!interests.length) throw new LiveSearchError('Add at least one interest first.');
   onProgress('Loading…');
@@ -129,7 +131,7 @@ export async function liveSearch({ apiKey, interests, relationship = '', budget 
     { type: 'web_search_20260318', name: 'web_search', max_uses: 6, user_location: { type: 'approximate', country: r.country } },
     SUGGEST_TOOL,
   ];
-  const messages = [{ role: 'user', content: userPrompt({ interests, relationship, budget, regionKey, exclude, hint }) }];
+  const messages = [{ role: 'user', content: userPrompt({ interests, relationship, budget, regionKey, exclude, avoid, age, hint }) }];
   const usage = { input: 0, output: 0, searches: 0 };
   let container = null;
   let nudged = false;

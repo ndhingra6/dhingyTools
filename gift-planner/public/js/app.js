@@ -1,6 +1,7 @@
 // Gift Planner: routing, the page shell and redraws.
 import { store } from './ctx.js';
 import * as V from './views.js';
+import * as M from './views-more.js';
 import { settingsDialog } from './forms.js';
 import { drawLights, startSnow } from './decor.js';
 import { h, toast, downloadFile } from './ui.js';
@@ -8,8 +9,8 @@ import { todayISO } from './dates.js';
 import { initInstall } from './connect.js';
 
 const view = document.getElementById('view');
-const TAB_OF = { overview: 'overview', people: 'people', person: 'people', occasions: 'occasions', occasion: 'occasions', gifts: 'gifts', find: 'find' };
-const TITLES = { overview: 'Overview', people: 'People', person: 'Person', occasions: 'Occasions', occasion: 'Occasion', gifts: 'Gifts', find: 'Find gifts' };
+const TAB_OF = { overview: 'overview', people: 'people', person: 'people', occasions: 'occasions', occasion: 'occasions', gifts: 'gifts', find: 'find', spending: 'spending', more: 'more', shopping: 'more', santa: 'more', thanks: 'more' };
+const TITLES = { overview: 'Overview', people: 'People', person: 'Person', occasions: 'Occasions', occasion: 'Occasion', gifts: 'Gifts', find: 'Find gifts', spending: 'Spending', more: 'More', shopping: 'Shopping list', santa: 'Secret Santa', thanks: 'Thank-you notes' };
 
 function route() {
   const raw = location.hash.replace(/^#\/?/, '');
@@ -26,6 +27,11 @@ function build(r) {
     case 'occasion': return V.occasionPage(r.id);
     case 'gifts': return V.giftsBoard();
     case 'find': return V.findGifts(r.params);
+    case 'spending': return M.spending();
+    case 'more': return M.more();
+    case 'shopping': return M.shopping();
+    case 'santa': return r.id ? M.santaPage(r.id) : M.santaList();
+    case 'thanks': return M.thanks();
     default: return V.overview();
   }
 }
