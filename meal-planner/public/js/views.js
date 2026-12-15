@@ -142,7 +142,7 @@ function itemRow(it, start) {
       h('span', { class: 'item-name' }, it.name, it.amount ? h('span', { class: 'item-amt' }, it.amount) : null,
         it.needed ? h('span', { class: 'item-need', title: 'What the recipes use, rounded up to what you can buy' }, `uses ${it.needed}`) : null),
       usesText ? h('span', { class: 'item-uses' }, usesText) : null,
-      it.inPantry && (it.pantryShort || it.need) ? h('span', { class: 'item-uses' }, it.pantryShort ? `Plus what you have: ${it.inPantry}` : `You have ${it.inPantry}, but it’s on the list`) : null),
+      it.inPantry && (it.pantryShort || it.pantryCheck || it.need) ? h('span', { class: 'item-uses' }, it.pantryShort ? `Plus what you have: ${it.inPantry}` : it.pantryCheck ? `You have ${it.inPantry}: check it’s enough` : `You have ${it.inPantry}, but it’s on the list`) : null),
     it.cost != null ? h('span', { class: 'item-cost num muted' }, money(it.cost)) : null,
     h('button', { type: 'button', class: 'icon-btn sm', 'aria-label': `More for ${it.name}`, title: 'Change aisle, already have it, remove', onclick: () => itemDialog(it, start) }, icon('more')));
 }

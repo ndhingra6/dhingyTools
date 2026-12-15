@@ -37,11 +37,13 @@ export function toBuy(amounts) {
  *   have: { amounts: [{ qty, unit }], some } from Pantry & Freezer (some: an amount you don't count).
  * Cups and spoons count against each other, as do grams and pounds; counted
  * things (cans, bags, plain numbers) only against the same unit. When nothing
- * can be compared ("2 cups rice" and "1 bag of rice") you have some, so it's
- * covered. Returns { covered, left } with `left` what's still to buy.
+ * can be compared ("2 cups rice" and "1 bag of rice") there's no telling if
+ * it's enough, so it stays on the list in full with `unsure` set, for the
+ * list to say "you have some: check". Returns { covered, unsure, left } with
+ * `left` what's still to buy.
  */
 export function takeOffHave(amounts, have) {
-  if (!have || have.some || !amounts.length) return { covered: !!have, left: have ? [] : amounts };
+  if (!have || have.some || !amounts.length) return { covered: !!have, unsure: false, left: have ? [] : amounts };
   const pool = have.amounts.map(a => ({ ...a }));
   let comparable = false;
   const left = [];
@@ -60,8 +62,8 @@ export function takeOffHave(amounts, have) {
     }
     if (q > a.qty * 0.02 + 1e-9) left.push({ qty: q, unit: a.unit });
   }
-  if (!comparable) return { covered: true, left: [] };
-  return { covered: !left.length, left };
+  if (!comparable) return { covered: false, unsure: true, left: amounts };
+  return { covered: !left.length, unsure: false, left };
 }
 
 /**
@@ -71,7 +73,8 @@ export function takeOffHave(amounts, have) {
  *   marks: { checked: { key: true }, have: { key: true }, need: { key: true } } for this list;
  *   onHand: optional key -> { amounts, some, text } of what's in Pantry & Freezer (see pantry.js).
  * Returns items: { key, name, amounts, amount, aisle, uses, notes, extraIds, checked, have, staple,
- *   inPantry (what you have, as text), fromPantry (all of it is on hand), pantryShort (some is) }.
+ *   inPantry (what you have, as text), fromPantry (all of it is on hand), pantryShort (some is),
+ *   pantryCheck (you have some, in amounts that can't be compared: check it's enough) }.
  * Something with marks.need is bought in full even when it's on hand.
  */
 export function buildList({ recipes, meals, extras = [], settings = {}, marks = {}, onHand = null }) {
@@ -108,13 +111,14 @@ export function buildList({ recipes, meals, extras = [], settings = {}, marks = 
     const want = !!marks.need?.[it.key];
     const off = stock ? takeOffHave(sum.amounts, stock) : null;
     const fromPantry = !!off?.covered && !want;
-    const pantryShort = !!off && !off.covered && !want && off.left.length > 0;
+    const pantryCheck = !!off?.unsure && !want;
+    const pantryShort = !!off && !off.covered && !off.unsure && !want && off.left.length > 0;
     const { amounts, needed } = toBuy(pantryShort ? off.left : sum.amounts);
     return {
       key: it.key, name: it.name, amounts, amount: amountText(amounts, sum.unmeasured && amounts.length > 0 && !pantryShort), needed: pantryShort ? '' : needed,
       aisle: aisleFor[it.key] || it.aisleGuess, uses: it.uses, notes: [...it.notes], extraIds: it.extraIds,
       checked: !!marks.checked?.[it.key], have: !!marks.have?.[it.key] || fromPantry, staple: staples.has(it.key) && !it.extraIds.length,
-      inPantry: stock?.text || '', fromPantry, pantryShort, need: want,
+      inPantry: stock?.text || '', fromPantry, pantryShort, pantryCheck, need: want,
     };
   });
 }

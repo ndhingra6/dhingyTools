@@ -67,7 +67,7 @@ function meals(storage, today) {
       items: g.items.map(it => ({
         key: `meal:${week}:${it.key}`, name: it.name, amount: it.amount,
         note: [it.uses.map(u => u.label).filter((x, i, a) => a.indexOf(x) === i).join(', '),
-          it.pantryShort ? `you have ${it.inPantry}` : ''].filter(Boolean).join(' · '),
+          it.pantryShort ? `you have ${it.inPantry}` : it.pantryCheck ? `you have ${it.inPantry}: check it's enough` : ''].filter(Boolean).join(' · '),
         done: it.checked,
       })),
     })),

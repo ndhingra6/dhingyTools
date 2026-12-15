@@ -26,15 +26,17 @@ test('used-up and expired food does not count as on hand', () => {
 });
 
 test('what you have is taken off what the recipes need', () => {
-  assert.deepEqual(takeOffHave([{ qty: 3, unit: '' }], { amounts: [{ qty: 6, unit: '' }] }), { covered: true, left: [] });
+  assert.deepEqual(takeOffHave([{ qty: 3, unit: '' }], { amounts: [{ qty: 6, unit: '' }] }), { covered: true, unsure: false, left: [] });
   const part = takeOffHave([{ qty: 4, unit: '' }], { amounts: [{ qty: 1, unit: '' }] });
   assert.equal(part.covered, false);
   assert.deepEqual(part.left, [{ qty: 3, unit: '' }]);
   // 2 cups is less than a gallon
   assert.equal(takeOffHave([{ qty: 2, unit: 'cup' }], { amounts: [{ qty: 1, unit: 'gallon' }] }).covered, true);
-  // "some" covers it, and so do amounts that can't be compared (2 lb vs 1 breast)
+  // "some" covers it
   assert.equal(takeOffHave([{ qty: 5, unit: '' }], { amounts: [], some: true }).covered, true);
-  assert.equal(takeOffHave([{ qty: 1, unit: '' }], { amounts: [{ qty: 2, unit: 'lb' }] }).covered, true);
+  // amounts that can't be compared (1 breast vs 2 lb, 2 cups vs 1 bag) stay on the list in full, marked unsure
+  assert.deepEqual(takeOffHave([{ qty: 1, unit: '' }], { amounts: [{ qty: 2, unit: 'lb' }] }), { covered: false, unsure: true, left: [{ qty: 1, unit: '' }] });
+  assert.equal(takeOffHave([{ qty: 2, unit: 'cup' }], { amounts: [{ qty: 1, unit: 'bag' }] }).unsure, true);
 });
 
 test('the shopping list leaves out what Pantry & Freezer has, and buys the rest', () => {
@@ -54,6 +56,12 @@ test('the shopping list leaves out what Pantry & Freezer has, and buys the rest'
   assert.equal(items['canned black beans'].amount, '1 can');
   assert.equal(items.rice.have, false);
   assert.equal(items.rice.inPantry, '');
+  // 2 cups of rice can't be compared with 1 bag: still to buy, with a "check" note
+  const bag = by(buildList({ recipes, meals, onHand: lookup(onHandFrom(pantry([{ name: 'Rice', qty: 1, unit: 'bag' }]), today)) }));
+  assert.equal(bag.rice.have, false);
+  assert.equal(bag.rice.fromPantry, false);
+  assert.equal(bag.rice.pantryCheck, true);
+  assert.equal(bag.rice.amount, '1 cup');
   // "buy it anyway" puts the whole amount back
   const again = by(buildList({ recipes, meals, onHand, marks: { need: { egg: true } } }));
   assert.equal(again.egg.have, false);
