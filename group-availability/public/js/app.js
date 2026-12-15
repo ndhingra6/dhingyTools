@@ -437,7 +437,7 @@ async function showEvent(id) {
           <label class="field"><span class="field-label">Note <small>(optional)</small></span>
             <input class="input" id="my-note" maxlength="${LIMITS.personNote}" placeholder="“Can only stay till 9”" value="${esc(me?.note || '')}"></label>
           <div class="save-row">
-            <span class="muted small" id="save-state">${me ? `Saved${isLink && !admin ? ' on this phone' : ''}.` : ''}</span>
+            <span class="muted small" id="save-state">${me ? `Saved${isLink && !admin ? ' in this browser' : ''}.` : ''}</span>
             <button type="button" class="btn small ghost" data-act="none">I'm not free at any of these</button>
             <button type="button" class="btn primary" data-act="save">${me ? 'Save changes' : 'Save my times'}</button>
           </div>`}
