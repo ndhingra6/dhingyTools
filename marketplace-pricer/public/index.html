@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Marketplace Pricer</title>
+<meta name="description" content="List the things you're selling, price them, mark them sold and see what you've made. Make a shareable for-sale page to send to friends.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0d7368">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<script>
+  // Apply the saved colours before the page paints (keys match js/theme.js).
+  (function () {
+    var root = document.documentElement;
+    var mq = matchMedia('(prefers-color-scheme: dark)');
+    function get(k) { try { return localStorage.getItem('mkt-pricer:' + k); } catch (e) { return null; } }
+    function apply() {
+      var mode = get('mode') || 'auto';
+      var dark = mode === 'dark' || (mode === 'auto' && mq.matches);
+      root.setAttribute('data-theme', dark ? 'dark' : 'light');
+      root.setAttribute('data-palette', get('palette') || 'teal');
+    }
+    apply();
+    window.mpApplyTheme = apply;
+    mq.addEventListener('change', apply);
+  })();
+</script>
+<link rel="stylesheet" href="css/app.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<a class="skip" href="#view">Skip to content</a>
+
+<header class="top">
+  <div class="top-inner">
+    <a class="brand" href="#/">
+      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h7.5l8 8-6.8 6.8-8.7-8.7z"/><circle cx="8.2" cy="9" r="1.4"/></svg></span>
+      <span class="brand-text">Marketplace Pricer<small>Price it, sell it, see what you made</small></span>
+    </a>
+    <nav class="tabs" aria-label="Sections">
+      <a href="#/" data-tab="items">Items</a>
+      <a href="#/sold" data-tab="sold">Sold &amp; earnings</a>
+      <a href="#/page" data-tab="page">Sale page</a>
+    </nav>
+    <div class="top-actions">
+      <button class="btn primary" id="add-btn" type="button" title="Add an item to sell">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Add item</span>
+      </button>
+      <button class="icon-btn" id="settings-btn" type="button" aria-label="Settings" title="Settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.5h9.5M18.5 6.5H20M4 12h3.5M12.5 12H20M4 17.5h11.5"/><circle cx="16" cy="6.5" r="2.2"/><circle cx="10" cy="12" r="2.2"/><circle cx="18" cy="17.5" r="2.2"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main id="view" tabindex="-1">
+  <noscript><p class="card empty">Marketplace Pricer needs JavaScript turned on.</p></noscript>
+</main>
+
+<footer class="foot">
+  <span>Your items are saved in this browser only.</span>
+  <button type="button" class="linkish" id="backup-btn">Download a backup</button>
+</footer>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
