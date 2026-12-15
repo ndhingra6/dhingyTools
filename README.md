@@ -22,6 +22,11 @@ The header has six color palettes (Sage, Ocean, Lavender, Rose, Amber, Slate) an
 - Click a tool (or **Open**) to open it in a new tab; click **i** for details, cost and requirements.
 - Right-click (or long-press on touch) a tool that has a `downloadUrl` to get **Open** / **Download**. The info pop-out also has a Download button.
 
+## Resizing tiles and background photos
+- **Resize tiles** (top right) shows a handle on each tile's corner: drag it to make a tile up to 3 wide and 3 tall (or focus it and use the arrow keys; double-click resets it). Bigger tiles show the tool's description. A **Tile size** slider changes the size of all tiles. Sizes are saved in the visitor's browser.
+- **Background** opens the photo slideshow settings: add photos, choose how often they change, the transition (fade, fade with slow zoom, slide or none) and its speed, the order (as added or shuffled), fit (fill or whole photo), a tint and its strength, blur, and how see-through the tiles are. There are previous/pause/next buttons in the bottom-right corner.
+- Uploaded photos are saved only in that browser (IndexedDB), shrunk to at most 2560 px. To show photos to **every** visitor, put them in a `backgrounds/` folder and list them in `SITE_PHOTOS` near the top of `index.html`.
+
 ## Turning on GitHub Pages
 Settings > Pages > Build and deployment > Source: **Deploy from a branch** > Branch: **main**, folder **/ (root)** > Save.
 The site is then at https://ndhingra6.github.io/dhingyTools/
