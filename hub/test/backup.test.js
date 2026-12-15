@@ -112,3 +112,10 @@ test('toolKeys is sorted and leaves out secrets', () => {
   assert.deepEqual(keys, [...keys].sort());
   assert.ok(!keys.some(isSecret));
 });
+
+test('Trip Planner trips are part of the backup', () => {
+  const rows = describeStorage(fakeStorage({ 'trip-planner:v1': JSON.stringify({ trips: [{}, {}] }), 'trip-planner:mode': 'dark' }));
+  assert.equal(rows[0].app.id, 'trip-planner');
+  assert.equal(rows[0].summary, '2 trips');
+  assert.deepEqual(rows[0].keys.sort(), ['trip-planner:mode', 'trip-planner:v1']);
+});
