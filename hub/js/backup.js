@@ -26,6 +26,10 @@ export const APPS = [
     summary: d => plural(len(d), 'friend'),
   },
   {
+    id: 'group-avail', name: 'Group Availability', prefixes: ['group-avail:'], main: 'group-avail:v1',
+    summary: d => plural(Object.keys(d?.events || {}).length, 'event'),
+  },
+  {
     id: 'gift-planner', name: 'Gift Planner', prefixes: ['gift-planner:'], main: 'gift-planner:v1',
     summary: d => `${plural(len(d?.people), 'person', 'people')}, ${plural(len(d?.gifts), 'gift')}`,
   },
@@ -64,6 +68,10 @@ export const APPS = [
   {
     id: 'expiry-tracker', name: 'Document & ID Expiry Tracker', prefixes: ['expiry-tracker:'], main: 'expiry-tracker:v1',
     summary: d => plural(len(d?.items), 'expiry date'),
+  },
+  {
+    id: 'bill-splitter', name: 'Bill Splitter', prefixes: ['bill-splitter:'], main: 'bill-splitter:v1',
+    summary: d => `${plural(len(d?.people), 'person', 'people')}, ${plural(len(d?.entries), 'entry', 'entries')}`,
   },
   {
     id: 'party-planner', name: 'Party Planner', prefixes: ['party-planner:'], main: 'party-planner:v1',

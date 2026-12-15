@@ -11,6 +11,7 @@ import { normalizeState as normalizeMeals } from '../../meal-planner/public/js/s
 import { normalizeState as normalizeHome } from '../../home-maintenance/public/js/store.js';
 import { normalizeState as normalizeCars } from '../../vehicle-log/public/js/store.js';
 import { normalizeState as normalizeExpiry, nameOf as expiryName } from '../../expiry-tracker/public/js/store.js';
+import { normalizeState as normalizeLedger } from '../../bill-splitter/public/js/store.js';
 
 const join = (...xs) => xs.flat().filter(Boolean).join(' · ');
 const enc = encodeURIComponent;
@@ -86,6 +87,13 @@ export const SOURCES = [
   },  {
     name: 'Document & ID Expiry Tracker', key: 'expiry-tracker:v1', url: 'expiry-tracker/public/', normalize: normalizeExpiry,
     records: s => s.items.map(i => ({ kind: 'Expiry date', title: expiryName(i), detail: i.expires ? `expires ${i.expires}` : '', text: i.archived ? 'archived' : '', url: i.archived ? '#/archived' : '#/' })),
+  },
+  {
+    name: 'Bill Splitter', key: 'bill-splitter:v1', url: 'bill-splitter/public/', normalize: normalizeLedger,
+    records: s => [
+      ...s.people.map(p => ({ kind: 'Friend in Bill Splitter', title: p.name, detail: p.venmo ? `@${p.venmo}` : '', text: p.note, url: `#/person/${enc(p.id)}` })),
+      ...s.entries.filter(e => e.title).map(e => ({ kind: e.type === 'payment' ? 'Payment' : e.type === 'iou' ? 'IOU' : 'Shared bill', title: e.title, detail: e.date, text: join(e.note, (e.items || []).map(i => i.name)), url: '#/activity' })),
+    ],
   },
 ];
 
