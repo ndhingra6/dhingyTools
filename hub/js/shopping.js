@@ -1,8 +1,8 @@
 // One shopping list for every tool: this week's groceries from Meal Planner
 // (less what Pantry & Freezer says you have), food running low in Pantry &
-// Freezer, gift ideas still to buy from Gift Planner, and filters and parts
-// for home jobs due soon from Home Maintenance Calendar, plus anything you
-// add here.
+// Freezer, gift ideas still to buy from Gift Planner, filters and parts for
+// home jobs due soon from Home Maintenance Calendar, what nobody has claimed
+// yet for upcoming parties in Party Planner, plus anything you add here.
 // Each tool's own code builds its part, so amounts and aisles match what
 // the tool shows. Ticks and added items are kept by this page (under
 // "dt-shopping"); nothing is changed in the tools. No DOM here.
@@ -18,6 +18,8 @@ import { shoppingList } from '../../gift-planner/public/js/lists.js';
 import { region } from '../../gift-planner/public/js/shop.js';
 import { normalizeState as normalizeHome, appliancesFor } from '../../home-maintenance/public/js/store.js';
 import { money } from '../../subscription-tracker/public/js/money.js';
+import { normalizeState as normalizeParties } from '../../party-planner/public/js/store.js';
+import { shoppingItems as partyShopping, amountText as partyAmount } from '../../party-planner/public/js/plan.js';
 import { addDays, todayISO } from './upnext.js';
 
 export const KEY = 'dt-shopping';
@@ -126,6 +128,23 @@ function home(storage, today) {
   };
 }
 
+function parties(storage, today) {
+  const s = read(storage, 'party-planner:v1', normalizeParties);
+  if (!s) return null;
+  const groups = s.parties
+    .filter(p => p.toShopping && (!p.date || p.date >= today))
+    .sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'))
+    .map(p => ({
+      title: `🎉 ${p.name}${p.date ? `, ${shortDate(p.date)}` : ''}`,
+      items: partyShopping(p).map(({ item, left, mine }) => ({
+        key: `party:${p.id}:${item.id}`, name: item.name, amount: partyAmount(left, item),
+        note: mine ? 'You said you’d get this' : 'Nobody has claimed this yet', done: false,
+      })),
+    }))
+    .filter(g => g.items.length);
+  return { groups, note: groups.length ? '' : 'Everything for your upcoming parties is covered.' };
+}
+
 /**
  * Every section of the list: [{ id, name, url, groups: [{ title, items }], note }].
  * Items: { key, name, amount, note, checked }. Tools never used here are left out.
@@ -142,6 +161,7 @@ export function shoppingSections(storage = globalThis.localStorage, today = toda
   add('pantry', 'Running low at home', 'pantry/public/#/low', safe(() => pantry(storage)));
   add('gift-planner', 'Gifts to buy', 'gift-planner/public/', safe(() => gifts(storage, today)));
   add('home-maint', 'For the house', 'home-maintenance/public/#/appliances', safe(() => home(storage, today)));
+  add('party-planner', 'For parties', 'party-planner/public/', safe(() => parties(storage, today)));
   out.push({
     id: 'mine', name: 'Added here', url: '', note: '',
     groups: [{ title: '', items: mine.extras.map(x => ({ key: `mine:${x.id}`, id: x.id, name: x.text, amount: '', note: '', checked: !!mine.checked[`mine:${x.id}`] })) }],

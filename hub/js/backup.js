@@ -77,6 +77,10 @@ export const APPS = [
     id: 'bill-splitter', name: 'Bill Splitter', prefixes: ['bill-splitter:'], main: 'bill-splitter:v1',
     summary: d => `${plural(len(d?.people), 'person', 'people')}, ${plural(len(d?.entries), 'entry', 'entries')}`,
   },
+  {
+    id: 'party-planner', name: 'Party Planner', prefixes: ['party-planner:'], main: 'party-planner:v1',
+    summary: d => plural(len(d?.parties), 'party', 'parties'),
+  },
 ];
 
 /**
