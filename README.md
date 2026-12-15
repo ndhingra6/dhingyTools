@@ -12,6 +12,7 @@ A personal landing page linking to my own tools. The whole site is one self-cont
 - `meal-planner/` – the Meal Planner (plan a week of meals from your recipes; one shopping list with ingredients added up, scaled to your servings and sorted by store aisle). `meal-planner/public/` is the static site. See `meal-planner/README.md`.
 - `home-maintenance/` – the Home Maintenance Calendar (pick your home type and appliances to get a recurring upkeep checklist, tick jobs off, a month calendar, your own tasks, and .ics export for Google or Apple Calendar). `home-maintenance/public/` is the static site. See `home-maintenance/README.md`.
 - `vehicle-log/` – the Vehicle Log (oil changes, tire rotations, mileage and fuel for every car in the family; reminders by miles or months, whichever comes first; fuel economy, cost per mile and a calendar (.ics) export). `vehicle-log/public/` is the static site. See `vehicle-log/README.md`.
+- `hub/` – code the home page uses across all the tools (the one-file backup). `cd hub && npm test` runs its tests; `npm run serve` serves the whole site at http://localhost:8080/.
 - `downloads/` – downloadable packages, e.g. `downloads/friend-atlas.zip` (the full Friend Atlas version).
 
 ## Adding or editing a tool
@@ -30,6 +31,9 @@ The header has six color palettes (Sage, Ocean, Lavender, Rose, Amber, Slate) an
 - **Resize tiles** (top right) shows a handle on each tile's corner: drag it to make a tile up to 3 wide and 3 tall (or focus it and use the arrow keys; double-click resets it). Bigger tiles show the tool's description. A **Tile size** slider changes the size of all tiles. Sizes are saved in the visitor's browser.
 - **Background** opens the photo slideshow settings: add photos, choose how often they change, the transition (fade, fade with slow zoom, slide or none) and its speed, the order (as added or shuffled), fit (fill or whole photo), a tint and its strength, blur, and how see-through the tiles are. There are previous/pause/next buttons in the bottom-right corner.
 - Uploaded photos are saved only in that browser (IndexedDB), shrunk to at most 2560 px. To show photos to **every** visitor, put them in a `backgrounds/` folder and list them in `SITE_PHOTOS` near the top of `index.html`.
+
+## One backup for every tool
+**Backup** (top right) lists what each tool has saved in this browser and downloads it all as one file (`dhingytools-backup-YYYY-MM-DD.json`). Open that file in the same dialog, on any device, to restore it: you see what's in it first and tick which tools to restore, and a copy of what's there now is downloaded first. Restoring a tool replaces what that browser has saved for it; tools you don't tick are left alone. The Gift Planner API key and the Home Maintenance GitHub token are never put in a backup, and uploaded background photos aren't included. The code is in `hub/js/backup.js` (tested with `cd hub && npm test`). When a new tool is added, add its storage prefix to `APPS` there.
 
 ## Turning on GitHub Pages
 Settings > Pages > Build and deployment > Source: **Deploy from a branch** > Branch: **main**, folder **/ (root)** > Save.

@@ -1,0 +1,14 @@
+{
+  "name": "dhingytools-hub",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Code the home page uses to work across all the tools: one backup for everything, and what's coming up in each tool.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test",
+    "serve": "node scripts/serve.mjs"
+  }
+}
