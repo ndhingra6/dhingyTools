@@ -105,3 +105,17 @@ test('the store saves, renews with undo, and restores backups', () => {
   store.restoreItem(undo);
   assert.equal(store.state.items.length, 1);
 });
+
+test('reload picks up what another tab saved', () => {
+  const mem = memory();
+  const a = createStore(mem);
+  const b = createStore(mem);
+  b.saveItem({ kind: 'passport', expires: '2030-01-01' });
+  let heard = 0;
+  a.subscribe(() => heard++);
+  a.reload();
+  assert.deepEqual(a.state.items.map(x => x.label), ['Passport']);
+  assert.equal(heard, 1);
+  a.saveItem({ kind: 'costco', expires: '2027-03-01' });
+  assert.equal(JSON.parse(mem.m.get(STORAGE_KEY)).items.length, 2);
+});

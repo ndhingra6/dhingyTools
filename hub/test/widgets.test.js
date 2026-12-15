@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalize, defaults, cleanSymbol, move, weatherInfo, parseForecast, parseQuote, fmtChange, placeLabel, forecastUrl } from '../js/widgets.js';
+import { TYPES, normalize, defaults, cleanSymbol, move, weatherInfo, parseForecast, parseQuote, fmtChange, placeLabel, forecastUrl } from '../js/widgets.js';
 
 test('normalize falls back to defaults and cleans junk', () => {
   assert.deepEqual(normalize(null), defaults());
-  const n = normalize({ list: [{ type: 'weather', side: 'right' }, { type: 'weather' }, { type: 'nope' }], weather: { place: { lat: 'x' }, unit: 'c' }, stocks: { symbols: ['aapl', 'AAPL', '!!', ' msft '], market: false } });
+  const n = normalize({ known: Object.keys(TYPES), list: [{ type: 'weather', side: 'right' }, { type: 'weather' }, { type: 'nope' }], weather: { place: { lat: 'x' }, unit: 'c' }, stocks: { symbols: ['aapl', 'AAPL', '!!', ' msft '], market: false } });
   assert.deepEqual(n.list, [{ type: 'weather', side: 'right', collapsed: false }]);
   assert.equal(n.weather.place, null);
   assert.equal(n.weather.unit, 'c');

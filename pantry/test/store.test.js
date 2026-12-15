@@ -86,3 +86,17 @@ test('backups: export, import, and refusing other files', () => {
   assert.throws(() => b.importJSON(JSON.stringify({ app: 'meal-planner', recipes: [], items: [] })), /not a Pantry/);
   assert.throws(() => b.importJSON('{}'), /not a Pantry/);
 });
+
+test('reload picks up what another tab saved', () => {
+  const mem = memory();
+  const a = createStore(mem);
+  const b = createStore(mem);
+  b.saveItem({ name: 'Milk' });
+  let heard = 0;
+  a.subscribe(() => heard++);
+  a.reload();
+  assert.deepEqual(a.state.items.map(x => x.name), ['Milk']);
+  assert.equal(heard, 1);
+  a.saveItem({ name: 'Eggs' });
+  assert.deepEqual(JSON.parse(mem.dump()[STORAGE_KEY]).items.map(x => x.name), ['Eggs', 'Milk']);
+});

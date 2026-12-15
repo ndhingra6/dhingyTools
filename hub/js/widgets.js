@@ -1,5 +1,6 @@
-// Logic for the home page's side widgets (weather, stocks). No DOM here, so
-// it can be tested in Node. The page part is in widgets-ui.js.
+// Logic for the home page's side widgets (weather, stocks, and the widgets
+// that show what's in the tools, whose sums are in tool-widgets.js). No DOM
+// here, so it can be tested in Node. The page part is in widgets-ui.js.
 //
 // Settings live in localStorage "dt-widgets" (so Backup includes them).
 // The stock data key lives in "dt-finnhub-key", which Backup leaves out.
@@ -9,8 +10,28 @@ export const STOCK_KEY = 'dt-finnhub-key';
 
 export const TYPES = {
   weather: { name: 'Weather', blurb: 'Now and the next few days for a place you pick.' },
-  stocks: { name: 'Stocks & market', blurb: 'Your watchlist plus how the big US indexes are doing.' }
+  stocks: { name: 'Stocks & market', blurb: 'Your watchlist plus how the big US indexes are doing.' },
+  budget: { name: 'Money this month', blurb: 'Budget Sleuth’s spending against your budgets, as one bar.' },
+  owe: { name: 'Who owes whom', blurb: 'Your Bill Splitter balances, like “Tazire owes you $40”.' },
+  low: { name: 'Running low', blurb: 'Pantry & Freezer items under their minimum, with a tap to add them to the Shopping List.' },
+  trip: { name: 'Next trip', blurb: 'Days until your next Trip Planner trip, plus what’s still unpacked or unbooked.' },
+  rsvp: { name: 'Party RSVPs', blurb: 'Yes, maybe and no for your next Party Planner party.' },
+  quick: { name: 'Quick add', blurb: 'One box that adds to Pantry & Freezer, Expiry Tracker or the Shopping List.' }
 };
+
+/** The widgets there were before the tool widgets, so saved settings from then get the new ones added once. */
+const FIRST_TYPES = ['weather', 'stocks'];
+
+/** Adds widgets the saved settings haven't seen yet, each on the shorter side. */
+function addNew(list, known) {
+  const out = list.slice();
+  for (const type of Object.keys(TYPES)) {
+    if (known.includes(type) || out.some(w => w.type === type)) continue;
+    const left = out.filter(w => w.side === 'left').length, right = out.length - left;
+    out.push({ type, side: left <= right ? 'left' : 'right', collapsed: false });
+  }
+  return out;
+}
 
 // Index funds stand in for the indexes themselves: the free data plan
 // covers US stocks and funds, not index values. They move almost exactly
@@ -24,14 +45,19 @@ export const MARKET = [
 
 export function defaults() {
   return {
-    list: [
+    list: addNew([
       { type: 'weather', side: 'left', collapsed: false },
       { type: 'stocks', side: 'right', collapsed: false }
-    ],
+    ], FIRST_TYPES),
+    known: Object.keys(TYPES),
     weather: { place: null, unit: 'f' },
-    stocks: { symbols: ['AAPL', 'MSFT', 'NVDA'], market: true }
+    stocks: { symbols: ['AAPL', 'MSFT', 'NVDA'], market: true },
+    quick: { target: 'pantry' }
   };
 }
+
+/** Where Quick add puts things. */
+export const QUICK_TO = ['pantry', 'expiry', 'shopping'];
 
 /** Cleans saved settings: unknown widgets dropped, one of each type, sides fixed. */
 export function normalize(raw) {
@@ -42,15 +68,20 @@ export function normalize(raw) {
     if (!w || !TYPES[w.type] || seen.has(w.type)) return false;
     seen.add(w.type); return true;
   }).map(w => ({ type: w.type, side: w.side === 'right' ? 'right' : 'left', collapsed: !!w.collapsed })) : d.list;
+  // known: every widget type these settings have been offered. A widget
+  // added to the site later shows up once; one you turned off stays off.
+  const known = Array.isArray(raw.known) ? raw.known.filter(t => typeof t === 'string') : FIRST_TYPES;
   const wr = raw.weather || {};
   const p = wr.place;
   const place = p && Number.isFinite(p.lat) && Number.isFinite(p.lon) ? { name: String(p.name || 'My location'), lat: p.lat, lon: p.lon } : null;
   const st = raw.stocks || {};
   const symbols = Array.isArray(st.symbols) ? [...new Set(st.symbols.map(cleanSymbol).filter(Boolean))].slice(0, 20) : d.stocks.symbols;
   return {
-    list,
+    list: addNew(list, known),
+    known: Object.keys(TYPES),
     weather: { place, unit: wr.unit === 'c' ? 'c' : 'f' },
-    stocks: { symbols, market: st.market !== false }
+    stocks: { symbols, market: st.market !== false },
+    quick: { target: QUICK_TO.includes(raw.quick?.target) ? raw.quick.target : 'pantry' }
   };
 }
 

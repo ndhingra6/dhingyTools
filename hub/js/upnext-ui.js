@@ -71,5 +71,7 @@ render();
 // Coming back from a tool's tab, or a tool changed in another tab: refresh.
 document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
 addEventListener('storage', e => { if (e.key && e.key !== KEY && !e.key.startsWith('dt-')) render(); });
+// The home page's Quick add saved something (in this tab, so no storage event).
+document.addEventListener('dt-data-changed', render);
 // The date rolls over at midnight.
 setInterval(render, 10 * 60_000);

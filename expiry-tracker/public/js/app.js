@@ -51,6 +51,8 @@ function render() {
 addEventListener('hashchange', render);
 document.addEventListener('et-render', render);
 store.subscribe(() => render());
+// Another tab (or the home page's Quick add) changed the list: show it, so a save here doesn't undo it.
+addEventListener('storage', e => { if (e.key === 'expiry-tracker:v1' || e.key === null) store.reload(); });
 
 document.getElementById('settings-btn').addEventListener('click', () => settingsDialog());
 document.getElementById('add-btn').addEventListener('click', () => itemDialog(null));
