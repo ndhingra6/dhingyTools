@@ -114,3 +114,7 @@ export function relDays(n) {
   if (n === -1) return 'yesterday';
   return n > 0 ? `in ${n} days` : `${-n} days ago`;
 }
+/** "Mar", for chart labels. */
+export function fmtMonthShort(iso) {
+  return fmt({ month: 'short' }).format(utc(iso));
+}

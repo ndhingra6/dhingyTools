@@ -72,7 +72,11 @@ test('remove and undo put it back where it was', () => {
 test('settings are checked against the allowed values', () => {
   const s = createStore(memory());
   s.setSettings({ currency: 'EUR', alertDays: 3, upcomingDays: 999, weekStart: 1 });
-  assert.deepEqual(s.state.settings, { currency: 'EUR', alertDays: 3, upcomingDays: 30, weekStart: 1, cardAlertDays: 60 });
+  assert.deepEqual(s.state.settings, { currency: 'EUR', alertDays: 3, upcomingDays: 30, weekStart: 1, cardAlertDays: 60, budget: null });
+  s.setSettings({ budget: '150' });
+  assert.equal(s.state.settings.budget, 150);
+  s.setSettings({ budget: '' });
+  assert.equal(s.state.settings.budget, null);
   s.setSettings({ currency: 'XYZ' });
   assert.equal(s.state.settings.currency, 'USD');
 });
