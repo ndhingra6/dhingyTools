@@ -260,3 +260,82 @@ export function settingsDialog({ openImport } = {}) {
             } }))));
   }, { label: 'Settings' }).then(() => rerender());
 }
+
+// ---------- Savings goals ----------
+
+const GOAL_EMOJIS = ['🎯', '🏖️', '✈️', '🛟', '🏠', '🚗', '💻', '📱', '🎓', '💍', '👶', '🎁', '🎄', '🐶', '🩺', '🚲', '🎸', '📷', '🏦', '🪙'];
+
+export function goalDialog(existing = null) {
+  const t = today();
+  const g = existing || { name: '', emoji: '🎯', target: null, by: '', moves: [] };
+  let emoji = g.emoji;
+  return openDialog(close => {
+    const picks = h('div', { class: 'emoji-picks', role: 'radiogroup', 'aria-label': 'Icon' });
+    const draw = () => picks.replaceChildren(...GOAL_EMOJIS.map(e => h('button', {
+      type: 'button', role: 'radio', class: 'emoji-pick', 'aria-checked': String(e === emoji), 'aria-label': e, onclick: () => { emoji = e; draw(); },
+    }, e)));
+    draw();
+    const err = h('p', { class: 'field-hint warn', hidden: true });
+    const submit = e => {
+      e.preventDefault();
+      const f = e.target;
+      const target = amount(f.target.value);
+      if (!target) { err.textContent = 'Enter a target more than zero.'; err.hidden = false; f.target.focus(); return; }
+      const data = { ...g, name: f.name.value, emoji, target, by: f.by.value };
+      const start = !existing ? amount(f.start.value) : null;
+      if (start) data.moves = [{ date: t, amount: start, note: 'Starting amount' }];
+      const saved = store.saveGoal(data, t);
+      close(saved);
+      toast(existing ? 'Goal saved' : `${saved.name} goal added`);
+    };
+    return h('form', { class: 'dlg-body', onsubmit: submit, novalidate: true },
+      dialogHead(existing ? 'Edit goal' : 'New savings goal', close),
+      field('What are you saving for?', h('input', { type: 'text', name: 'name', value: g.name, required: true, maxlength: 60, autofocus: true, placeholder: 'Holiday, emergency fund, new laptop…' })),
+      h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Icon'), picks),
+      h('div', { class: 'grid2' },
+        field('Target', moneyField(g.target, { name: 'target' })),
+        field('Reach it by (optional)', h('input', { type: 'month', name: 'by', value: g.by, min: monthKey(t), placeholder: 'YYYY-MM' }), 'Leave empty for no deadline.')),
+      err,
+      existing ? null : field('Already saved (optional)', h('span', { class: 'money-in' }, h('span', { class: 'cur' }, currencySymbol(settings().currency)),
+        h('input', { type: 'text', inputmode: 'decimal', name: 'start', placeholder: '0.00' }))),
+      h('div', { class: 'dlg-actions' },
+        existing ? button('Delete', { kind: 'ghost danger-text', ico: 'trash', onclick: () => {
+          const undo = store.removeGoal(g.id);
+          close();
+          toast(`${g.name} deleted`, { action: 'Undo', onAction: () => store.restoreGoal(undo) });
+        } }) : null,
+        h('span', { class: 'spacer' }),
+        button('Cancel', { onclick: () => close() }),
+        button(existing ? 'Save' : 'Add goal', { kind: 'primary', type: 'submit' })));
+  }, { label: 'Savings goal' });
+}
+
+/** Put money into a goal (sign 1) or take some out (sign -1). */
+export function goalMoveDialog(g, sign = 1) {
+  const t = today();
+  return openDialog(close => {
+    const err = h('p', { class: 'field-hint warn', hidden: true });
+    const have = g.moves.reduce((a, m) => a + m.amount, 0);
+    const submit = e => {
+      e.preventDefault();
+      const f = e.target;
+      const value = amount(f.amount.value);
+      if (!value) { err.textContent = 'Enter an amount more than zero.'; err.hidden = false; f.amount.focus(); return; }
+      if (sign < 0 && value > have + 0.001) { err.textContent = `There’s only ${money(have)} in this goal.`; err.hidden = false; return; }
+      store.moveToGoal(g.id, sign * value, isISODate(f.date.value) ? f.date.value : t, f.note.value.trim());
+      close(true);
+      toast(sign > 0 ? `${money(value)} added to ${g.name}` : `${money(value)} taken out of ${g.name}`);
+    };
+    return h('form', { class: 'dlg-body', onsubmit: submit, novalidate: true },
+      dialogHead(sign > 0 ? `Add to ${g.name}` : `Take out of ${g.name}`, close),
+      h('div', { class: 'grid2' },
+        field('Amount', moneyField('', { autofocus: true })),
+        field('Date', h('input', { type: 'date', name: 'date', value: t, max: t }))),
+      err,
+      field('Note (optional)', h('input', { type: 'text', name: 'note', maxlength: 80, placeholder: sign > 0 ? 'Birthday money' : 'Paid the deposit' })),
+      h('p', { class: 'muted small pad-x' }, 'This only records the move here. Move the money between your accounts yourself.'),
+      h('div', { class: 'dlg-actions' }, h('span', { class: 'spacer' }),
+        button('Cancel', { onclick: () => close() }),
+        button(sign > 0 ? 'Add' : 'Take out', { kind: 'primary', type: 'submit' })));
+  }, { label: sign > 0 ? 'Add to goal' : 'Take out of goal' });
+}

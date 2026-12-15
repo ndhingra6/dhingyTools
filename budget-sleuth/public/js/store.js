@@ -6,7 +6,9 @@ import { isISODate, todayISO, addDays, addMonths, monthKey } from './dates.js';
 import { CURRENCIES } from './money.js';
 import { dueRecurring } from './budget.js';
 
-export const STORAGE_KEY = 'budget-tracker:v1';
+export const STORAGE_KEY = 'budget-sleuth:v1';
+/** Where the app kept its data when it was called Budget Tracker; read once if there's nothing newer. */
+export const OLD_STORAGE_KEY = 'budget-tracker:v1';
 export const KINDS = { expense: 'Spending', income: 'Income' };
 export const WARN_LEVELS = [70, 80, 90];
 
@@ -46,7 +48,7 @@ export function defaultSettings() {
   return { currency: 'USD', warnAt: 80 };
 }
 export function emptyState() {
-  return { version: 1, categories: STARTER_CATEGORIES.map(c => normalizeCategory(c)), txns: [], recurring: [], settings: defaultSettings() };
+  return { version: 1, categories: STARTER_CATEGORIES.map(c => normalizeCategory(c)), txns: [], recurring: [], goals: [], subLink: normalizeSubLink(null), settings: defaultSettings() };
 }
 
 // ---------- Validation ----------
@@ -85,6 +87,7 @@ export function normalizeTxn(t, today = todayISO(), catIds) {
     note: str(t?.note, 120),
     desc: str(t?.desc, 200),
     recurringId: str(t?.recurringId, 80),
+    subId: str(t?.subId, 80),
     createdAt: str(t?.createdAt, 40) || new Date().toISOString(),
   };
 }
@@ -113,6 +116,45 @@ export function normalizeRecurring(r, today = todayISO(), catIds) {
   };
 }
 
+/**
+ * A savings goal: a target, an optional month to reach it by ('YYYY-MM'),
+ * and the money moved in (positive) or taken out (negative), by date.
+ */
+export function normalizeGoal(g, today = todayISO()) {
+  const moves = [];
+  for (const m of Array.isArray(g?.moves) ? g.moves : []) {
+    const a = Number(m?.amount);
+    if (!isISODate(m?.date) || !Number.isFinite(a) || !a || Math.abs(a) >= 1e10) continue;
+    moves.push({ id: str(m?.id, 80) || uid(), date: m.date, amount: Math.round(a * 100) / 100, note: str(m?.note, 80) });
+  }
+  return {
+    id: str(g?.id, 80) || uid(),
+    name: str(g?.name, 60) || 'Savings goal',
+    emoji: str(g?.emoji, 16) || '🎯',
+    target: amount(g?.target) || 0,
+    by: ym(g?.by),
+    moves: moves.sort((a, b) => a.date.localeCompare(b.date)).slice(-500),
+    createdAt: str(g?.createdAt, 40) || new Date().toISOString(),
+  };
+}
+
+/**
+ * The link with Subscription Tracker: when on, its subscriptions' charges
+ * are added as spending from `since`, in categoryId. posted: the date of
+ * the last charge added for each subscription.
+ */
+export function normalizeSubLink(l, today = todayISO()) {
+  const on = !!l?.on;
+  const posted = {};
+  for (const [k, v] of Object.entries(l?.posted && typeof l.posted === 'object' ? l.posted : {})) if (isISODate(v)) posted[str(k, 80)] = v;
+  return {
+    on,
+    since: on ? (isISODate(l?.since) ? l.since : `${monthKey(today)}-01`) : '',
+    categoryId: str(l?.categoryId, 80) || 'subscriptions',
+    posted: on ? posted : {},
+  };
+}
+
 export function normalizeSettings(raw) {
   const d = defaultSettings();
   return {
@@ -134,6 +176,8 @@ export function normalizeState(raw, today) {
     categories,
     txns: uniq(raw.txns, t => normalizeTxn(t, today, ids)),
     recurring: uniq(raw.recurring, r => normalizeRecurring(r, today, ids)),
+    goals: uniq(raw.goals, g => normalizeGoal(g, today)),
+    subLink: normalizeSubLink(raw.subLink, today),
     settings: normalizeSettings(raw.settings),
   };
 }
@@ -185,7 +229,15 @@ export function sampleState(today = todayISO()) {
       txns.push({ date, note, categoryId, kind: kind || 'expense', amount: Math.round(amt * wobble * 100) / 100 });
     });
   }
-  const state = normalizeState({ categories, txns, recurring, settings: defaultSettings() }, today);
+  const goals = [
+    { name: 'Holiday', emoji: '🏖️', target: 2000, by: monthKey(addMonths(today, 6)),
+      moves: [0, 1, 2, 3, 4, 5].map(back => ({ date: addMonths(`${thisMonth}-02`, -back), amount: back === 5 ? 100 : 200 })).filter(m => m.date <= today) },
+    { name: 'Emergency fund', emoji: '🛟', target: 5000, by: '',
+      moves: [{ date: addMonths(today, -4), amount: 1500 }, { date: addMonths(today, -1), amount: 250 }] },
+    { name: 'New laptop', emoji: '💻', target: 1400, by: monthKey(addMonths(today, 2)),
+      moves: [{ date: addMonths(today, -2), amount: 150 }, { date: addMonths(today, -1), amount: 150 }] },
+  ];
+  const state = normalizeState({ categories, txns, recurring, goals, settings: defaultSettings() }, today);
   const { txns: posted, recurring: rec } = dueRecurring(state.recurring, today);
   state.recurring = rec;
   state.txns.push(...posted.map(t => normalizeTxn(t, today)));
@@ -199,7 +251,7 @@ export function createStore(storage = globalThis.localStorage) {
   let saveError = null;
   let fresh = true;
   try {
-    const text = storage?.getItem(STORAGE_KEY);
+    const text = storage?.getItem(STORAGE_KEY) ?? storage?.getItem(OLD_STORAGE_KEY);
     if (text) { state = normalizeState(JSON.parse(text)); fresh = false; }
   } catch { /* unreadable: start empty, keep the old text untouched */ }
   const listeners = new Set();
@@ -226,7 +278,7 @@ export function createStore(storage = globalThis.localStorage) {
     get saveError() { return saveError; },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     /** Nothing entered yet (the starter categories don't count). */
-    isEmpty: () => !state.txns.length && !state.recurring.length && !state.categories.some(c => c.budget != null),
+    isEmpty: () => !state.txns.length && !state.recurring.length && !state.goals.length && !state.categories.some(c => c.budget != null),
     get isFresh() { return fresh; },
     category: id => state.categories.find(c => c.id === id) || null,
     txn: id => state.txns.find(t => t.id === id) || null,
@@ -334,17 +386,70 @@ export function createStore(storage = globalThis.localStorage) {
       });
     },
 
+    // Savings goals
+    goal: id => state.goals.find(g => g.id === id) || null,
+    saveGoal(data, today = todayISO()) {
+      return commit(s => {
+        const prev = s.goals.find(g => g.id === data.id) || {};
+        return upsert(s.goals, normalizeGoal({ ...prev, ...data }, today));
+      });
+    },
+    /** Puts money into a goal (or takes it out, with a negative amount). */
+    moveToGoal(id, value, date = todayISO(), note = '') {
+      const g = state.goals.find(x => x.id === id);
+      const n = Number(value);
+      if (!g || !Number.isFinite(n) || !n) return null;
+      return this.saveGoal({ ...g, moves: [...g.moves, { date, amount: n, note }] });
+    },
+    removeGoalMove(id, moveId) {
+      const g = state.goals.find(x => x.id === id);
+      if (!g) return null;
+      return this.saveGoal({ ...g, moves: g.moves.filter(m => m.id !== moveId) });
+    },
+    removeGoal(id) {
+      return commit(s => {
+        const index = s.goals.findIndex(g => g.id === id);
+        return index < 0 ? null : { goal: s.goals.splice(index, 1)[0], index };
+      });
+    },
+    restoreGoal({ goal, index }) {
+      commit(s => { if (!s.goals.some(g => g.id === goal.id)) s.goals.splice(Math.min(index, s.goals.length), 0, goal); });
+    },
+
+    // Subscription Tracker link
+    /** Turns the link on or off, or changes its category. Turning it on counts this month's charges. */
+    setSubLink(patch, today = todayISO()) {
+      commit(s => {
+        const next = { ...s.subLink, ...patch };
+        if (patch.on && !s.subLink.on) { next.since = `${monthKey(today)}-01`; next.posted = {}; }
+        s.subLink = normalizeSubLink(next, today);
+        // Already-added charges follow the category.
+        if (patch.categoryId) s.txns.forEach(t => { if (t.subId) t.categoryId = s.subLink.categoryId; });
+      });
+    },
+    /** Adds subscription charges (from subscriptionCharges()) and records what's been added. */
+    addSubCharges({ txns, posted }, today = todayISO()) {
+      if (!txns.length) return [];
+      return commit(s => {
+        const ids = catIds();
+        const added = txns.map(t => normalizeTxn(t, today, ids));
+        s.txns.push(...added);
+        s.subLink = normalizeSubLink({ ...s.subLink, posted }, today);
+        return added;
+      });
+    },
+
     setSettings(patch) {
       commit(s => { s.settings = normalizeSettings({ ...s.settings, ...patch }); });
     },
 
     exportJSON() {
-      return JSON.stringify({ app: 'budget-tracker', exportedAt: new Date().toISOString(), ...state }, null, 2);
+      return JSON.stringify({ app: 'budget-sleuth', exportedAt: new Date().toISOString(), ...state }, null, 2);
     },
     /** Replaces everything with a backup file's contents. Returns the number of transactions. */
     importJSON(text) {
       const data = JSON.parse(text);
-      if (!data || typeof data !== 'object' || !Array.isArray(data.txns) || !Array.isArray(data.categories)) throw new Error('This file is not a Budget Tracker backup.');
+      if (!data || typeof data !== 'object' || !Array.isArray(data.txns) || !Array.isArray(data.categories)) throw new Error('This file is not a Budget Sleuth backup.');
       const next = normalizeState(data);
       commit(s => Object.assign(s, next));
       return next.txns.length;

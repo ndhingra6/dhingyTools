@@ -1,14 +1,13 @@
-// Budget Tracker: routing, the page shell and redraws.
-import { store, today } from './ctx.js';
+// Budget Sleuth: routing, the page shell and redraws.
+import { store, today, summary, syncSubscriptions } from './ctx.js';
 import * as V from './views.js';
 import { importDialog } from './import.js';
 import { settingsDialog } from './forms.js';
 import { h, toast, downloadFile } from './ui.js';
-import { monthSummary } from './budget.js';
 import { monthKey } from './dates.js';
 
 const view = document.getElementById('view');
-const TITLES = { overview: 'Overview', transactions: 'Transactions', budgets: 'Budgets' };
+const TITLES = { overview: 'Overview', transactions: 'Transactions', budgets: 'Budgets', goals: 'Goals', year: 'Year' };
 
 function route() {
   const raw = location.hash.replace(/^#\/?/, '');
@@ -21,6 +20,8 @@ function build(r) {
   switch (r.name) {
     case 'transactions': return V.transactions(r.params);
     case 'budgets': return V.budgets();
+    case 'goals': return V.goals();
+    case 'year': return V.year(r.params);
     default: return V.overview(r.params);
   }
 }
@@ -28,7 +29,9 @@ function build(r) {
 // Recurring items add themselves when their day comes; check on each redraw.
 function postDue() {
   const added = store.postRecurring(today());
-  if (added.length) toast(`${added.length === 1 ? `${added[0].note} was` : `${added.length} recurring items were`} added`);
+  const subs = syncSubscriptions(today());
+  const n = added.length + subs;
+  if (n) toast(n === 1 ? `${added[0]?.note || 'A subscription charge'} was added` : `${n} recurring items and subscription charges were added`);
 }
 
 let lastHash = null;
@@ -63,8 +66,8 @@ function render() {
     }
   }
   // Categories over budget show as a count in the tab title.
-  const over = store.isEmpty() ? 0 : monthSummary(store.state, monthKey(today()), today()).rows.filter(x => x.level === 'over').length;
-  document.title = `${over ? `(${over} over) ` : ''}${TITLES[r.name]} · Budget Tracker`;
+  const over = store.isEmpty() ? 0 : summary(monthKey(today())).rows.filter(x => x.level === 'over').length;
+  document.title = `${over ? `(${over} over) ` : ''}${TITLES[r.name]} · Budget Sleuth`;
   if (location.hash !== lastHash) {
     const first = lastHash === null;
     lastHash = location.hash;
@@ -77,7 +80,9 @@ function render() {
 }
 
 addEventListener('hashchange', render);
-document.addEventListener('bt-render', render);
+// Subscription Tracker open in another tab: pick up its changes.
+addEventListener('storage', e => { if (e.key === 'subscription-tracker:v1') { postDue(); render(); } });
+document.addEventListener('bs-render', render);
 store.subscribe(() => render());
 
 // A new day can bring recurring items and changes the daily amount: redraw when the date rolls over.
