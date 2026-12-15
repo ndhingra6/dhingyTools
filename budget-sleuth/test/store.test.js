@@ -88,7 +88,7 @@ test('backups round-trip and other files are refused', () => {
   const b = createStore(memory());
   assert.equal(b.importJSON(a.exportJSON()), a.state.txns.length);
   assert.deepEqual(b.state.categories, a.state.categories);
-  assert.throws(() => b.importJSON('{"subs": []}'), /not a Budget Tracker backup/);
+  assert.throws(() => b.importJSON('{"subs": []}'), /not a Budget Sleuth backup/);
 });
 
 test('the sample budget is sensible', () => {

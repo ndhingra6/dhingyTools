@@ -103,13 +103,16 @@ export function daysLeft(ym, today) {
  * budget, rollover, available (budget + rollover), upcoming (recurring items
  * still to come this month), left (available - spent - upcoming) and level.
  */
-export function monthSummary(state, ym, today) {
+export function monthSummary(state, ym, today, { extraUpcoming = [] } = {}) {
   const { categories, txns, recurring, settings } = state;
   const month = inMonth(txns, ym);
   const spentBy = totalsByCategory(month, 'expense');
   const incomeBy = totalsByCategory(month, 'income');
   const isNowOrLater = ym >= monthKey(today);
-  const upcoming = isNowOrLater ? upcomingRecurring(recurring, ym, today) : [];
+  // Recurring items, plus anything else known to be coming (linked subscriptions).
+  const upcoming = isNowOrLater
+    ? [...upcomingRecurring(recurring, ym, today), ...extraUpcoming.filter(u => u.date > today && u.date.startsWith(ym))].sort((a, b) => a.date.localeCompare(b.date))
+    : [];
   const upcomingBy = new Map();
   for (const u of upcoming) if (u.kind === 'expense') upcomingBy.set(u.categoryId, round((upcomingBy.get(u.categoryId) || 0) + u.amount));
 
@@ -158,6 +161,7 @@ export function monthSummary(state, ym, today) {
     incomeRows: categories.filter(c => c.kind === 'income' && incomeBy.get(c.id)).map(cat => ({ cat, amount: incomeBy.get(cat.id) }))
       .concat(incomeBy.get('') ? [{ cat: null, amount: incomeBy.get('') }] : []),
     count: month.length,
+    goalMoves: round((state.goals || []).reduce((a, g) => a + g.moves.filter(m => m.date.startsWith(ym)).reduce((b, m) => b + m.amount, 0), 0)),
   };
 }
 // Over budget first, then close to it, then the rest; no-budget rows last.
@@ -198,4 +202,80 @@ export function averageSpend(txns, categoryId, ym, months = 3) {
     for (const t of txns) if (t.kind === 'expense' && t.categoryId === categoryId && t.date.startsWith(m)) total += t.amount;
   }
   return round(total / months);
+}
+
+/**
+ * A year at a glance: income and spending for each month, and each
+ * category's total, monthly average and budget for the months so far.
+ * Months after today's are left out of averages and budgets.
+ */
+export function yearSummary(state, year, today) {
+  const { categories, txns } = state;
+  const y = String(year);
+  const curYm = monthKey(today);
+  const months = Array.from({ length: 12 }, (_, i) => `${y}-${String(i + 1).padStart(2, '0')}`);
+  const inYear = txns.filter(t => t.date.startsWith(`${y}-`));
+  const per = months.map(ym => {
+    let income = 0, spent = 0;
+    for (const t of inYear) if (t.date.startsWith(ym)) { if (t.kind === 'income') income += t.amount; else spent += t.amount; }
+    return { ym, income: round(income), spent: round(spent), future: ym > curYm };
+  });
+  // Months that count: from the first month with anything in it to this month.
+  const firstActive = per.find(m => m.income || m.spent)?.ym;
+  const counted = per.filter(m => !m.future && firstActive && m.ym >= firstActive);
+  const n = Math.max(1, counted.length);
+  const spentBy = totalsByCategory(inYear, 'expense');
+  const incomeBy = totalsByCategory(inYear, 'income');
+  const rows = categories.filter(c => c.kind === 'expense' && (spentBy.get(c.id) || (c.budget != null && !c.archived))).map(cat => {
+    const spent = spentBy.get(cat.id) || 0;
+    const budget = cat.budget == null ? null : round(cat.budget * counted.length);
+    return { cat, spent, average: round(spent / n), budget, diff: budget == null ? null : round(budget - spent) };
+  }).sort((a, b) => b.spent - a.spent);
+  const known = new Set(categories.map(c => c.id));
+  const loose = round([...spentBy.entries()].filter(([id]) => !known.has(id)).reduce((a, [, v]) => a + v, 0));
+  const income = round(per.reduce((a, m) => a + m.income, 0));
+  const spent = round(per.reduce((a, m) => a + m.spent, 0));
+  const withData = counted.filter(m => m.income || m.spent);
+  const best = withData.length > 1 ? withData.reduce((a, m) => (m.income - m.spent > a.income - a.spent ? m : a)) : null;
+  const priciest = withData.length > 1 ? withData.reduce((a, m) => (m.spent > a.spent ? m : a)) : null;
+  return {
+    year: Number(year), months: per, income, spent, net: round(income - spent),
+    rate: income ? Math.round((income - spent) / income * 100) : null,
+    monthsCounted: counted.length, avgSpent: round(spent / n), avgIncome: round(income / n),
+    rows, uncategorised: loose,
+    incomeRows: categories.filter(c => c.kind === 'income' && incomeBy.get(c.id)).map(cat => ({ cat, amount: incomeBy.get(cat.id) })),
+    best, priciest,
+  };
+}
+
+/**
+ * The categories whose spending changed most against the month before.
+ * For the current month it compares like with like: this month so far
+ * against the same days of last month. Changes under 1 are left out.
+ */
+export function changesVsLastMonth(state, ym, today, limit = 5) {
+  const prev = shiftMonth(ym, -1);
+  const partial = ym === monthKey(today);
+  const day = partial ? Number(today.slice(8)) : 31;
+  const until = m => dueDate({ day }, m);
+  const sumBy = (m) => {
+    const end = until(m);
+    const map = new Map();
+    for (const t of state.txns) {
+      if (t.kind !== 'expense' || !t.date.startsWith(m) || t.date > end) continue;
+      map.set(t.categoryId, round((map.get(t.categoryId) || 0) + t.amount));
+    }
+    return map;
+  };
+  const now = sumBy(ym);
+  const before = sumBy(prev);
+  const ids = new Set([...now.keys(), ...before.keys()]);
+  const cat = id => state.categories.find(c => c.id === id) || null;
+  const items = [...ids].map(id => {
+    const a = before.get(id) || 0, b = now.get(id) || 0;
+    return { cat: cat(id), categoryId: id, before: a, now: b, change: round(b - a), pct: a ? Math.round((b - a) / a * 100) : null };
+  }).filter(x => Math.abs(x.change) >= 1)
+    .sort((x, y) => Math.abs(y.change) - Math.abs(x.change));
+  const total = { before: round([...before.values()].reduce((a, v) => a + v, 0)), now: round([...now.values()].reduce((a, v) => a + v, 0)) };
+  return { items: items.slice(0, limit), partial, day, prev, total: { ...total, change: round(total.now - total.before) } };
 }

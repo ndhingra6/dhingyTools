@@ -48,6 +48,6 @@ Layout:
 - `public/js/cost.js`: the cost maths and reading print times
 - `public/js/store.js`: the data model and validation, saved to localStorage
 - `public/js/files.js`: the spreadsheet (CSV) export
-- `public/js/money.js`, `ui.js`, `icons.js`: shared with Budget Tracker
+- `public/js/money.js`, `ui.js`, `icons.js`: shared with Budget Sleuth
 - `public/js/views.js`, `forms.js`: pages and dialogs
 - `public/js/app.js`: routing and the page shell
