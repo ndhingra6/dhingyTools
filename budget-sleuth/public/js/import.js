@@ -4,6 +4,15 @@ import { store, today, money } from './ctx.js';
 import { h, icon, button, openDialog, dialogHead, segmented, toast, plural } from './ui.js';
 import { readTransactions, guessCategory, learnCategories, isDuplicate, isTransfer, prettyName, sampleStatement } from './statement.js';
 import { fmtDate } from './dates.js';
+import { sourceOf, readSource, sourceCurrency, splitterMatch } from './links.js';
+
+/** Why Bill Splitter left a statement line unticked. */
+function splitNote(m) {
+  if (m.type === 'payback') return `Looks like ${m.who ? `${m.who} paying you back` : 'a payback'} (Bill Splitter), so not income`;
+  if (m.type === 'settle') return `Looks like paying ${m.who || 'a friend'} back (Bill Splitter); your shares already count`;
+  if (!m.share) return 'A bill you paid for friends in Bill Splitter, so not your spending';
+  return `A bill you split in Bill Splitter; your ${money(m.share)} share already counts`;
+}
 
 export function importDialog() {
   return openDialog(close => {
@@ -60,10 +69,16 @@ export function importDialog() {
       }
       const cats = store.state.categories;
       const learned = learnCategories(store.state.txns);
+      // With Bill Splitter linked, paybacks, settling up and bills you split are explained there.
+      const splitLink = store.state.links['bill-splitter'];
+      const splitSrc = sourceOf('bill-splitter');
+      let splits = splitLink.on ? readSource(splitSrc) : null;
+      if (splits && sourceCurrency(splitSrc, splits) !== store.state.settings.currency) splits = null;
       const lines = read.txns.map(l => {
         const dup = isDuplicate(l, store.state.txns);
         const transfer = isTransfer(l.desc);
-        return { ...l, dup, transfer, on: !dup && !transfer, note: prettyName(l.desc), categoryId: guessCategory(l.desc, l.kind, cats, learned) };
+        const split = !dup && !transfer ? splitterMatch(l, splits, splitLink) : null;
+        return { ...l, dup, transfer, split, on: !dup && !transfer && !split, note: prettyName(l.desc), categoryId: guessCategory(l.desc, l.kind, cats, learned) };
       });
 
       const list = h('ul', { class: 'imp-lines' });
@@ -83,7 +98,8 @@ export function importDialog() {
             h('input', { type: 'text', value: l.note, 'aria-label': 'Note', maxlength: 120, oninput: e => { l.note = e.target.value; } }),
             h('span', { class: 'muted small desc', title: l.desc }, `${fmtDate(l.date, today())} · ${l.desc}`),
             l.dup ? h('span', { class: 'note matched small' }, icon('check'), 'Already added') : null,
-            l.transfer ? h('span', { class: 'note up small' }, icon('repeat'), 'Looks like a transfer between your accounts') : null),
+            l.transfer ? h('span', { class: 'note up small' }, icon('repeat'), 'Looks like a transfer between your accounts') : null,
+            l.split ? h('span', { class: 'note up small' }, icon('users'), splitNote(l.split)) : null),
           h('span', { class: 'imp-side' },
             h('strong', { class: `num ${l.kind}` }, `${l.kind === 'income' ? '+' : '−'}${money(l.amount)}`),
             h('select', { 'aria-label': 'Category', onchange: e => { l.categoryId = e.target.value; } }, catOptions(l.kind, l.categoryId))));

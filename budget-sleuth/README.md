@@ -9,6 +9,7 @@ Track down where your money goes: a monthly budget by category. (It was called B
 - **Savings goals:** give a goal a target and, if you like, a month to reach it by. Add money (or take some out) as you go, and each goal shows how far along it is and when you'll get there at your recent pace: "Holiday: $600 of $2,000, on track for June", or "Behind: save $250 a month to make August". Money put into goals isn't counted as spending.
 - **Subscriptions from Subscription Tracker:** if you use Subscription Tracker in the same browser, tick **Count them in my budget** on the Budgets page. Each subscription charge is then added as spending on its day (from the start of the month you turn it on), in the category you choose, and charges still to come this month are set aside in "left to spend". Charges use Subscription Tracker's own billing maths, so shared plans count what's charged to you, and free trials count only once they're kept or have ended.
 - **Costs and sales from your other tools:** the Budgets page's **Your other tools** card links Vehicle Log (fuel and services), Home Maintenance Calendar (what each job cost), Gift Planner (gifts marked ordered or bought, your share only) and Marketplace Pricer (things sold, after fees, as income). Tick a tool, pick the category, and choose to start from this month, this year or everything. Each cost becomes a transaction marked with the tool's name, and it stays in step: a new fill-up is added, a corrected price is updated, and something deleted there is taken off here. Delete one here and it isn't added again. A tool set to another currency is left out.
+- **Split bills from Bill Splitter:** the **Your other tools** card also links Bill Splitter. Your share of each split bill counts as spending on the bill's day, whoever paid (a $90 dinner you paid for three counts $30, and so does one a friend paid), and so does what you owe on an "I owe" IOU. Money paid back to you is never counted as income, and paying a friend back isn't spending, since your share already counted. When you import a bank statement with the link on, lines that look like a payback (a payment you recorded there, or Venmo, Zelle, Cash App or PayPal with a friend's name), you settling up, or the whole charge for a bill you paid and split are left unticked, with the reason shown.
 - **Meals from Meal Planner:** if you plan meals in Meal Planner in the same browser, the Budgets page shows what this month's planned meals should cost (from the prices you entered there), how much of that is still to come, and whether buying for them fits what's left of your Groceries budget. It only reads the plan; your grocery shops are what count as spending.
 - **Year view:** income, spending and savings for each month of the year, each category's total, monthly average and budget so far, and the best month for saving.
 - **Biggest changes vs last month:** the categories whose spending moved most. For the current month it compares like with like: this month so far against the same days of last month.
@@ -21,7 +22,7 @@ Track down where your money goes: a monthly budget by category. (It was called B
 
 ## Running it
 
-Serve the whole dhingyTools folder from a static web server (Budget Sleuth loads Subscription Tracker's billing code from `../../subscription-tracker/`, Meal Planner's cost code from `../../meal-planner/`, and Vehicle Log's, Home Maintenance's, Gift Planner's and Marketplace Pricer's data code for the links), for example:
+Serve the whole dhingyTools folder from a static web server (Budget Sleuth loads Subscription Tracker's billing code from `../../subscription-tracker/`, Meal Planner's cost code from `../../meal-planner/`, and Vehicle Log's, Home Maintenance's, Gift Planner's, Marketplace Pricer's and Bill Splitter's data code for the links), for example:
 
 ```sh
 npm run serve        # http://localhost:8080/budget-sleuth/public/
@@ -52,7 +53,7 @@ Layout:
 - `public/js/budget.js`: the budget maths (month summary, rollover, recurring dates, history)
 - `public/js/store.js`: the data model and validation, saved to localStorage, and the sample budget
 - `public/js/goals.js`: savings goal progress and forecasts
-- `public/js/links.js`: the links with Vehicle Log, Home Maintenance Calendar, Gift Planner and Marketplace Pricer (reads their saved data with their own code)
+- `public/js/links.js`: the links with Vehicle Log, Home Maintenance Calendar, Gift Planner, Marketplace Pricer and Bill Splitter (reads their saved data with their own code), and spotting Bill Splitter paybacks in a statement
 - `public/js/subs.js`: the link with Subscription Tracker (reads its saved list; uses its `billing.js` and `store.js`)
 - `public/js/statement.js`: reading bank statements (CSV) and guessing categories
 - `public/js/files.js`: the spreadsheet (CSV) export

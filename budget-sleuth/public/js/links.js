@@ -13,6 +13,8 @@ import { myCost } from '../../../gift-planner/public/js/spending.js';
 import { giftDate } from '../../../gift-planner/public/js/history.js';
 import { region } from '../../../gift-planner/public/js/shop.js';
 import { normalizeState as normalizeMarket } from '../../../marketplace-pricer/public/js/store.js';
+import { normalizeState as normalizeSplits } from '../../../bill-splitter/public/js/store.js';
+import { ME, computeShares } from '../../../bill-splitter/public/js/split.js';
 
 const r2 = n => Math.round(n * 100) / 100;
 
@@ -86,6 +88,30 @@ export const SOURCES = [
         .map(i => ({ id: i.id, date: i.soldDate, amount: r2(i.soldPrice - (i.fees || 0)), kind: 'income', note: `Sold: ${i.name}` }));
     },
   },
+  {
+    id: 'bill-splitter', name: 'Bill Splitter', key: 'bill-splitter:v1', url: '../../bill-splitter/public/',
+    normalize: normalizeSplits, kind: 'expense', defaultCategory: 'eating-out', icon: 'users',
+    what: 'your shares', unit: ['share', 'shares'],
+    blurb: 'Your share of each split bill (whoever paid) and what you owe on IOUs is added as spending. Paybacks aren’t income and settling up isn’t spending, so they’re never added.',
+    count: s => s.entries.length,
+    items(s) {
+      const names = new Map(s.people.map(p => [p.id, p.name]));
+      const name = id => names.get(id) || 'a friend';
+      const out = [];
+      for (const e of s.entries) {
+        if (e.type === 'expense') {
+          // Only your part of the bill is yours to spend; what others owe for it isn't.
+          const mine = computeShares(e).shares.get(ME) || 0;
+          if (mine <= 0) continue;
+          out.push({ id: e.id, date: e.date, amount: mine / 100, kind: 'expense', note: `${e.title || 'Split bill'}: your share (${e.payer === ME ? 'you paid' : `${name(e.payer)} paid`})` });
+        } else if (e.type === 'iou' && e.direction === 'iOwe' && e.person && e.cents > 0) {
+          out.push({ id: e.id, date: e.date, amount: e.cents / 100, kind: 'expense', note: `IOU to ${name(e.person)}${e.title ? `: ${e.title}` : ''}` });
+        }
+        // Payments (paying back or being paid back) are never spending or income.
+      }
+      return out;
+    },
+  },
 ];
 
 export const sourceOf = id => SOURCES.find(s => s.id === id) || null;
@@ -143,4 +169,53 @@ export const SINCE_CHOICES = [
 ];
 export function sinceChoice(since, today) {
   return SINCE_CHOICES.find(c => c.date(today) === since)?.id || (since <= '2000-01-01' ? 'all' : 'month');
+}
+
+const PAY_APP = /venmo|zelle|cash ?app|paypal|apple ?cash/i;
+const days = (a, b) => (Date.parse(a) - Date.parse(b)) / 86400000;
+const esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Does a statement description name this friend (full name, or a first name of 3+ letters)? */
+function names(desc, name) {
+  const full = name.trim();
+  const first = full.split(/\s+/)[0];
+  const words = [full, first.length >= 3 ? first : ''].filter(Boolean);
+  return words.some(w => new RegExp(`(^|[^a-z])${esc(w)}($|[^a-z])`, 'i').test(desc));
+}
+
+/**
+ * For a statement line, whether Bill Splitter already explains it, so the
+ * import can leave it unticked:
+ *   { type: 'payback', who }  money a friend paid you back: not income
+ *   { type: 'settle', who }   you paying a friend back: your share already counts
+ *   { type: 'bill', share }   a bill you paid and split: your share already counts
+ * or null. `data` is Bill Splitter's saved state; `link` is its link here.
+ */
+export function splitterMatch(line, data, link) {
+  if (!data || !link?.on) return null;
+  const cents = Math.round(line.amount * 100);
+  const people = new Map(data.people.map(p => [p.id, p.name]));
+  const skip = new Set(link.skip);
+  const friend = data.people.find(p => names(line.desc, p.name));
+  const viaApp = PAY_APP.test(line.desc);
+  for (const e of data.entries) {
+    // A payment recorded in Bill Splitter: same amount, posted up to a week later,
+    // through a payment app or naming the friend (so a paycheck of the same amount isn't).
+    if (e.type === 'payment' && e.cents === cents && e.from !== e.to && (viaApp || friend)) {
+      const d = days(line.date, e.date);
+      if (d < -2 || d > 7) continue;
+      if (line.kind === 'income' && e.to === ME) return { type: 'payback', who: people.get(e.from) || null };
+      if (line.kind === 'expense' && e.from === ME) return { type: 'settle', who: people.get(e.to) || null };
+    }
+    // The whole bill on your card, for a bill you paid and split (and that counts here).
+    if (e.type === 'expense' && e.payer === ME && line.kind === 'expense' && e.date >= link.since && !skip.has(e.id)) {
+      const { shares, total } = computeShares(e);
+      const d = days(line.date, e.date);
+      if (total === cents && d >= -1 && d <= 5 && (shares.get(ME) || 0) < total) return { type: 'bill', share: (shares.get(ME) || 0) / 100 };
+    }
+  }
+  // Venmo, Zelle and the like with a friend's name: a payback or settling up.
+  if (viaApp && friend) {
+    return { type: line.kind === 'income' ? 'payback' : 'settle', who: friend.name };
+  }
+  return null;
 }

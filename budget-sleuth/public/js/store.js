@@ -158,8 +158,8 @@ export function normalizeSubLink(l, today = todayISO()) {
 }
 
 /** The tools that can add their costs or sales here (see links.js). */
-export const LINK_SOURCES = ['vehicle-log', 'home-maint', 'gift-planner', 'mkt-pricer'];
-export const LINK_DEFAULT_CATEGORY = { 'vehicle-log': 'transport', 'home-maint': 'rent', 'gift-planner': 'gifts', 'mkt-pricer': 'other-income' };
+export const LINK_SOURCES = ['vehicle-log', 'home-maint', 'gift-planner', 'mkt-pricer', 'bill-splitter'];
+export const LINK_DEFAULT_CATEGORY = { 'vehicle-log': 'transport', 'home-maint': 'rent', 'gift-planner': 'gifts', 'mkt-pricer': 'other-income', 'bill-splitter': 'eating-out' };
 
 /**
  * The links with the other tools, one per tool: when on, its items from
