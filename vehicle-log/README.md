@@ -11,6 +11,7 @@ Oil changes, tire rotations, mileage and fuel for every car in the family. It's 
 - **Units:** miles or kilometres, gallons or litres, mpg-style or per-100 economy. Switching converts what you've already logged.
 - **Exports:** a calendar file (.ics) with every reminder's due date and an alert a week before, a JSON backup you can restore (or give to family), and a spreadsheet (CSV) of the log.
 - **Recalls and warranties:** look up safety recalls for each car's year, make and model in the US government's NHTSA database (only those three are sent), mark them fixed, and open NHTSA's own VIN check. Open recalls show on the overview. Warranties end at a date or a distance, whichever comes first, and show as "Ending" when close.
+- **Mods and parts:** a list on each car's page of what you've added or changed (lights, tint, 3D-printed parts, accessories), with the cost, date and shop, and the total spent. The 3DP Cost Calculator's car button adds a saved print here, and Budget Sleuth's Vehicle Log link counts mod costs as spending.
 - **Bills in Subscription Tracker:** each car's page has links to track its insurance and registration in Subscription Tracker, filled in with the car's name, the insurer and policy, and the registration's next due date.
 - **Glovebox page:** insurance and claims phone, roadside help, tire pressure and size, oil type, fuel, the next services and open recalls on one printable page per vehicle.
 - **Share with family:** each browser keeps its own copy, so share a link or a sync file and the other phone merges it in. New entries are added, the newer version of anything changed wins, deletions carry over, and units are converted. The log travels in the part of the link after #, which browsers never send to a server.
@@ -53,6 +54,7 @@ Layout:
 - `public/js/recalls.js`: the NHTSA recall lookup and warranty status
 - `public/js/report.js`: the yearly cost report
 - `public/js/sync.js`: merging, share links and sync files
+- `public/js/mods.js`: mods and parts: the summary and the link other tools use to start one (`modsview.js` draws the card and dialog)
 - `public/js/extras.js`: the recall, glovebox, report and sharing pages and dialogs
 - `public/js/money.js`, `ui.js`, `icons.js`: shared with the other tools
 - `public/js/views.js`, `forms.js`: pages and dialogs

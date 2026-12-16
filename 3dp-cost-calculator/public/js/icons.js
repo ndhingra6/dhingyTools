@@ -1,6 +1,7 @@
 // Line icons on a 24px grid. icon(name) returns a <span class="ico"> with an
 // inline SVG; the markup is fixed here, never built from user text.
 const P = {
+  car: '<path d="M4 15.5v-3l1.8-4.6A2 2 0 0 1 7.7 6.5h8.6a2 2 0 0 1 1.9 1.4L20 12.5v3"/><path d="M3.5 12.5h17v4.5h-17z"/><path d="M5.5 17v2h2.5v-2M16 17v2h2.5v-2M7 14.7h.1M17 14.7h.1"/>',
   printer: '<path d="M4.5 3.5h15v17h-15z"/><path d="M4.5 7.5h15M9.5 7.5v4.5M8 12h3l-1.5 2z"/><path d="M7 17.5h10"/>',
   spool: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.6"/><path d="M20.5 12H23"/>',
   bolt: '<path d="M13 3 5.5 13.5H12L11 21l7.5-10.5H12z"/>',

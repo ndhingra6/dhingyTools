@@ -27,8 +27,8 @@ export const SOURCES = [
   {
     id: 'vehicle-log', name: 'Vehicle Log', key: 'vehicle-log:v1', url: '../../vehicle-log/public/',
     normalize: normalizeVehicles, kind: 'expense', defaultCategory: 'transport', icon: 'car',
-    what: 'fill-ups and services', unit: ['cost', 'costs'],
-    blurb: 'Fuel and service costs for every car are added as spending on the day you logged them.',
+    what: 'fill-ups, services and mods', unit: ['cost', 'costs'],
+    blurb: 'Fuel, service and mod or part costs for every car are added as spending on the day you logged them.',
     count: s => s.vehicles.length,
     items(s) {
       const cars = new Map(s.vehicles.map(v => [v.id, v]));
@@ -39,7 +39,8 @@ export const SOURCES = [
           ? `Fuel${e.station ? ` at ${e.station}` : ''}`
           : e.title || e.reminderIds.map(id => names.get(id)).filter(Boolean).join(', ') || 'Service';
         return { id: e.id, date: e.date, amount: e.cost, kind: 'expense', note: `${car}: ${what}` };
-      });
+      }).concat(s.vehicles.flatMap(v => (v.mods || []).filter(m => m.cost > 0)
+        .map(m => ({ id: m.id, date: m.date, amount: m.cost, kind: 'expense', note: `${v.name}: ${m.name}` }))));
     },
   },
   {

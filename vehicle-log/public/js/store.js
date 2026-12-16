@@ -5,6 +5,7 @@
 import { CURRENCIES } from './money.js';
 import { isISO, todayISO, KM_PER_MI, L_PER_GAL } from './calc.js';
 import { mergeStates } from './sync.js';
+import { MOD_KINDS } from './mods.js';
 
 export const STORAGE_KEY = 'vehicle-log:v1';
 export const FUELS = { gas: 'Gasoline', diesel: 'Diesel', hybrid: 'Hybrid', plugin: 'Plug-in hybrid', electric: 'Electric' };
@@ -95,6 +96,7 @@ export function normalizeVehicle(v) {
     glovebox: normalizeGlovebox(v?.glovebox),
     warranties: (Array.isArray(v?.warranties) ? v.warranties : []).slice(0, 20).map(normalizeWarranty),
     recalls: normalizeRecalls(v?.recalls),
+    mods: (Array.isArray(v?.mods) ? v.mods : []).slice(0, 200).map(normalizeMod).filter((ids => m => !ids.has(m.id) && ids.add(m.id))(new Set())),
     archived: !!v?.archived,
     note: str(v?.note, 500),
     createdAt: str(v?.createdAt, 40) || new Date().toISOString(),
@@ -123,6 +125,19 @@ export function normalizeWarranty(w) {
     untilDate: date(w?.untilDate, ''),
     untilDist: quantity(w?.untilDist, ODO),
     note: str(w?.note, 200),
+  };
+}
+
+/** A mod or part: lights, tint, a printed part… with what it cost and when it went on. */
+export function normalizeMod(m) {
+  return {
+    id: str(m?.id, 80) || uid(),
+    name: str(m?.name, 80) || 'Mod',
+    kind: MOD_KINDS[m?.kind] ? m.kind : 'part',
+    date: date(m?.date, todayISO()),
+    cost: or(quantity(m?.cost, { digits: 2 }), 0),
+    where: str(m?.where, 60),
+    note: str(m?.note, 300),
   };
 }
 
@@ -366,6 +381,31 @@ export function createStore(storage = globalThis.localStorage) {
       commit(s => {
         if (!s.entries.some(e => e.id === undo.item.id) && s.vehicles.some(v => v.id === undo.item.vehicleId)) s.entries.splice(Math.min(undo.index, s.entries.length), 0, undo.item);
         delete s.deleted[undo.item.id];
+      });
+    },
+
+    // Mods and parts
+    saveMod(vehicleId, data) {
+      return commit(s => {
+        const v = s.vehicles.find(x => x.id === vehicleId);
+        if (!v) return null;
+        v.updatedAt = new Date().toISOString();
+        return upsert(v.mods, normalizeMod({ ...(v.mods.find(m => m.id === data.id) || {}), ...data }));
+      });
+    },
+    removeMod(vehicleId, id) {
+      return commit(s => {
+        const v = s.vehicles.find(x => x.id === vehicleId);
+        const index = v ? v.mods.findIndex(m => m.id === id) : -1;
+        if (index < 0) return null;
+        v.updatedAt = new Date().toISOString();
+        return { vehicleId, item: v.mods.splice(index, 1)[0], index };
+      });
+    },
+    restoreMod(undo) {
+      commit(s => {
+        const v = s.vehicles.find(x => x.id === undo.vehicleId);
+        if (v && !v.mods.some(m => m.id === undo.item.id)) { v.mods.splice(Math.min(undo.index, v.mods.length), 0, undo.item); v.updatedAt = new Date().toISOString(); }
       });
     },
 

@@ -4,6 +4,8 @@ import * as V from './views.js';
 import * as X from './extras.js';
 import { settingsDialog, vehicleDialog } from './forms.js';
 import { h, toast, downloadFile } from './ui.js';
+import { readModPrefill } from './mods.js';
+import { modDialog } from './modsview.js';
 
 const view = document.getElementById('view');
 
@@ -59,7 +61,17 @@ function render() {
   if (store.saveError) toast('Couldn’t save: this browser’s storage is full or blocked. Download a backup from Settings.');
 }
 
-addEventListener('hashchange', render);
+/** A link from another tool (#/add-mod?...) opens the Add a mod dialog over the overview. */
+function openPrefill() {
+  const prefill = readModPrefill(location.hash);
+  if (!prefill) return false;
+  history.replaceState(null, '', '#/');
+  render();
+  modDialog(null, null, prefill);
+  return true;
+}
+
+addEventListener('hashchange', () => { if (!openPrefill()) render(); });
 document.addEventListener('vl-render', render);
 store.subscribe(() => render());
 
@@ -71,5 +83,5 @@ document.getElementById('backup-btn').addEventListener('click', () => {
   toast('Backup downloaded');
 });
 
-render();
+if (!openPrefill()) render();
 document.documentElement.classList.add('ready');
