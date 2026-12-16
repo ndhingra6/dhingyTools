@@ -136,8 +136,8 @@ export function project(id) {
       h('input', { type: 'text', name: 'part', maxlength: 120, placeholder: 'Add a part', 'data-key': k('new-part'), 'aria-label': 'New part' }),
       button('Add', { kind: 'small', ico: 'plus', type: 'submit' })),
     h('p', { class: 'muted small' }, p.toShopping && p.status !== 'done'
-      ? ['Parts not bought yet show on the ', h('a', { href: SHOPPING_URL }, 'Shopping List'), '. Tick one bought here and its cost counts as spent today.']
-      : 'Tick a part bought and its cost counts as spent today.'));
+      ? ['Parts not bought yet show on the ', h('a', { href: SHOPPING_URL }, 'Shopping List'), '. Tick one bought here or there and its cost counts as spent on the day you first ticked it.']
+      : 'Tick a part bought and its cost counts as spent on the day you first ticked it.'));
 
   const costs = h('section', { class: 'card' },
     h('div', { class: 'card-head' }, h('h2', null, icon('wallet'), 'Other costs')),

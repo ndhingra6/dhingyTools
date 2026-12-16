@@ -1,5 +1,5 @@
 // The shopping list page (hub/shopping.html). The logic is in shopping.js.
-import { shoppingSections, asText, loadMine, saveMine, storeCounts, forStore, setStore, savedStore, addStore, removeStore, NO_STORE } from './shopping.js';
+import { shoppingSections, tickProjectPart, asText, loadMine, saveMine, storeCounts, forStore, setStore, savedStore, addStore, removeStore, NO_STORE } from './shopping.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, attrs = {}, ...kids) => {
@@ -20,6 +20,8 @@ let shop = '';
 const update = fn => { const mine = loadMine(); fn(mine); saveMine(mine); render(); };
 
 function setTick(key, on) {
+  // A project part is ticked bought in Home Maintenance itself, so its cost is recorded.
+  if (tickProjectPart(key, on)) { render(); return; }
   const mine = loadMine();
   if (on) mine.checked[key] = true; else delete mine.checked[key];
   saveMine(mine);

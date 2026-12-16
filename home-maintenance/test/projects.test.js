@@ -45,6 +45,11 @@ test('totals, the cost log and the shopping list follow what is bought', () => {
   assert.equal(store.project(p.id).parts[1].boughtOn, '2026-12-07');
   store.setPartBought(p.id, nuts.id, false);
   assert.equal(projectCostLog(store.state).length, 2);
+  // Ticking it again later keeps the first day it was bought.
+  store.setPartBought(p.id, nuts.id, true, '2026-12-12');
+  assert.equal(projectCostLog(store.state).find(e => e.note.startsWith('Fan: Wire nuts')).date, '2026-12-07');
+  assert.equal(normalizeState(JSON.parse(store.exportJSON())).projects[0].parts[1].boughtOn, '2026-12-07');
+  store.setPartBought(p.id, nuts.id, false);
 
   // Done projects and ones kept off the list leave the Shopping List.
   store.saveProject({ id: p.id, toShopping: false });

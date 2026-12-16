@@ -310,7 +310,8 @@ export function createStore(storage = globalThis.localStorage) {
         const x = s.projects.find(p => p.id === projectId)?.parts.find(q => q.id === partId);
         if (!x) return;
         x.bought = !!bought;
-        x.boughtOn = bought ? (isISO(x.boughtOn) ? x.boughtOn : today) : '';
+        // The first day it was bought is kept, also if you untick and tick it again.
+        if (bought && !isISO(x.boughtOn)) x.boughtOn = today;
       });
     },
     removeProject(id) {
