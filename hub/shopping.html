@@ -54,8 +54,18 @@ section { background: var(--surface); border: 1px solid var(--border); border-ra
 .sec-head a { font-size: .85rem; }
 h3 { margin: 12px 0 2px; font-size: .78rem; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
 ul { list-style: none; margin: 0; padding: 0; }
-li label { display: flex; align-items: flex-start; gap: 10px; padding: 7px 0; cursor: pointer; border-bottom: 1px solid var(--surface-2); }
-li:last-child label { border-bottom: 0; }
+#list li { display: flex; align-items: flex-start; gap: 8px; border-bottom: 1px solid var(--surface-2); }
+#list li:last-child { border-bottom: 0; }
+li label { display: flex; flex: 1; min-width: 0; align-items: flex-start; gap: 10px; padding: 7px 0; cursor: pointer; }
+select.store { font: inherit; font-size: .8rem; margin-top: 6px; padding: 3px 6px; max-width: 9.5em; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.chip { font: inherit; font-size: .85rem; font-weight: 600; padding: 5px 12px; border-radius: 99px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+.chip .n { margin-left: 6px; opacity: .75; font-weight: 500; }
+.edit-stores { margin-bottom: 14px; font-size: .9rem; }
+.edit-stores summary { cursor: pointer; color: var(--accent); }
+.edit-stores ul { margin: 6px 0; }
+.edit-stores li { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
 li input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--accent); flex: none; }
 .it { flex: 1; min-width: 0; }
 .it .name { font-weight: 600; }
@@ -69,7 +79,7 @@ form.add input { flex: 1; font: inherit; padding: 8px 12px; border-radius: 10px;
 .status { min-height: 1.3em; color: var(--muted); font-size: .88rem; }
 @media print {
   body { background: #fff; color: #000; }
-  .bar, .back, form.add, .rm, .progress, .sec-head a, .status, .lead { display: none !important; }
+  .bar, .back, form.add, .rm, .progress, #stores, select.store, .sec-head a, .status, .lead { display: none !important; }
   section { box-shadow: none; border: 0; padding: 0; margin: 0 0 12px; break-inside: avoid; }
   li.done { display: none; }
 }
@@ -77,14 +87,15 @@ form.add input { flex: 1; font: inherit; padding: 8px 12px; border-radius: 10px;
 </head>
 <body>
 <main>
-  <div class="top"><h1>Shopping list</h1><a class="back" href="../">← dhingyTools</a></div>
-  <p class="lead">Everything to buy from your tools in one place: this week's groceries from Meal Planner (less what Pantry &amp; Freezer says you have), food running low at home, gift ideas from Gift Planner, filters for home jobs due in the next month, and what nobody has claimed yet for your upcoming parties. Ticks and things you add here are saved in this browser.</p>
+  <div class="top"><h1 id="title">Shopping list</h1><a class="back" href="../">← dhingyTools</a></div>
+  <p class="lead">Everything to buy from your tools in one place: this week's groceries from Meal Planner (less what Pantry &amp; Freezer says you have), food running low at home, gift ideas from Gift Planner, filters for home jobs due in the next month, and what nobody has claimed yet for your upcoming parties. Set the store you buy each thing at, then pick a store to shop one list at a time. Ticks, stores and things you add here are saved in this browser.</p>
   <div class="bar">
     <button class="btn" id="copy">Copy as text</button>
     <button class="btn" id="share" hidden>Share</button>
     <button class="btn" id="print">Print</button>
-    <button class="btn" id="clear">Clear ticks</button>
+    <button class="btn" id="clear">Clear all ticks</button>
   </div>
+  <div id="stores"></div>
   <div class="progress" aria-hidden="true"><span id="prog"></span></div>
   <p class="status" id="status" role="status"></p>
   <div id="list"></div>
