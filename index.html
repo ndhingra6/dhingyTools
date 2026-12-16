@@ -555,7 +555,7 @@ dialog::backdrop { background: rgba(10,20,15,.45); }
 .editbar .btn { flex: none; }
 .groups.editing .card { outline: 2px dashed color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 3px; }
 .groups.editing .card:hover, .groups.editing .card:hover .icon { transform: none; }
-.groups.editing .tile { cursor: grab; touch-action: none; }
+.groups.editing .tile { cursor: grab; }
 .card.resizing { outline-style: solid !important; z-index: 2; }
 .resize {
   display: none; position: absolute; right: -6px; bottom: -6px; z-index: 3;
@@ -600,7 +600,11 @@ dialog::backdrop { background: rgba(10,20,15,.45); }
 }
 .grip svg { width: 16px; height: 16px; display: block; margin: auto; }
 .groups.editing .grip { display: block; }
-.card.dragging { transition: none; z-index: 5; pointer-events: none; opacity: .92; box-shadow: 0 18px 40px rgba(0,0,0,.3); }
+.card.dragging { position: fixed; margin: 0; transition: none; z-index: 50; pointer-events: none; opacity: .92; box-shadow: 0 18px 40px rgba(0,0,0,.3); }
+.drop-slot { grid-column: span var(--cs, 1); grid-row: span var(--rs, 1); min-height: 90px; border: 2px dashed var(--accent); border-radius: 18px; background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.groups.editing, .groups.editing * { -webkit-user-select: none; user-select: none; }
+.groups.editing .g-name { -webkit-user-select: text; user-select: text; }
+.groups.drag-active, .groups.drag-active * { cursor: grabbing !important; }
 
 /* Background slideshow */
 .bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: #000; --blur: 0px; --td: 1.2s; --iv: 20s; }
@@ -1560,52 +1564,83 @@ body.has-bg .widget { background: color-mix(in srgb, var(--surface) var(--tile-a
     });
     for (const src of [grip, tile]) src.addEventListener("pointerdown", e => startDrag(card, src, e));
   }
+  // The tile stays where it is in the page (so the browser keeps sending it the pointer)
+  // and floats under the pointer; a dashed slot shows where it will land, and the tile
+  // only moves there when you let go. On touch screens only the grip starts a drag,
+  // so you can still scroll by swiping over tiles.
   function startDrag(card, src, e) {
     if (e.button !== 0 || !grid.classList.contains("editing")) return;
+    if (e.pointerType !== "mouse" && !src.classList.contains("grip")) return;
     e.preventDefault();
-    src.setPointerCapture(e.pointerId);
-    const x0 = e.clientX, y0 = e.clientY;
-    let x = x0, y = y0, ox = 0, oy = 0, dragging = false;
-    const follow = () => { // keep the card under the pointer wherever it now sits in the page
-      card.style.transform = "";
-      const r = card.getBoundingClientRect();
-      card.style.transform = `translate(${x - ox - r.left}px, ${y - oy - r.top}px)`;
-    };
-    const move = ev => {
-      x = ev.clientX; y = ev.clientY;
-      if (!dragging) {
-        if (Math.hypot(x - x0, y - y0) < 6) return;
-        const r = card.getBoundingClientRect();
-        ox = x0 - r.left; oy = y0 - r.top; dragging = true;
-        card.classList.add("dragging");
-      }
+    getSelection()?.removeAllRanges();
+    try { src.setPointerCapture(e.pointerId); } catch { /* fine: we listen on the window */ }
+    const id = e.pointerId, x0 = e.clientX, y0 = e.clientY;
+    let x = x0, y = y0, ox = 0, oy = 0, slot = null, done = false;
+    const follow = () => { card.style.left = x - ox + "px"; card.style.top = y - oy + "px"; };
+    const place = () => { // move the slot to where the tile would land
       const under = document.elementFromPoint(x, y);
       const over = under && under.closest(".card");
       if (over && over !== card && grid.contains(over)) {
-        // Same group: pass the tile you're over. Another group: go before or after it.
-        const after = over.parentElement === card.parentElement
-          ? !!(card.compareDocumentPosition(over) & Node.DOCUMENT_POSITION_FOLLOWING)
-          : x > over.getBoundingClientRect().left + over.offsetWidth / 2;
-        over.parentElement.insertBefore(card, after ? over.nextSibling : over);
+        const r = over.getBoundingClientRect();
+        const after = x > r.left + r.width / 2 || (over.parentElement === slot.parentElement && !!(slot.compareDocumentPosition(over) & Node.DOCUMENT_POSITION_FOLLOWING) && y > r.top + r.height / 2);
+        const ref = after ? over.nextSibling : over;
+        if (ref !== slot && slot.nextSibling !== ref) over.parentElement.insertBefore(slot, ref);
       } else if (under) {
         const sec = under.closest(".group");
-        if (sec && grid.contains(sec) && !sec.contains(card)) sec.querySelector(".grid").append(card);
+        const body = sec && grid.contains(sec) && sec.querySelector(".grid");
+        if (body && !body.contains(slot) && !under.closest(".card")) body.append(slot);
       }
+    };
+    const begin = () => {
+      const r = card.getBoundingClientRect();
+      ox = x0 - r.left; oy = y0 - r.top;
+      slot = el("div", { class: "drop-slot", "aria-hidden": "true" });
+      slot.style.setProperty("--cs", card.style.getPropertyValue("--cs") || 1);
+      slot.style.setProperty("--rs", card.style.getPropertyValue("--rs") || 1);
+      card.after(slot);
+      Object.assign(card.style, { width: r.width + "px", height: r.height + "px" });
+      card.classList.add("dragging");
+      grid.classList.add("drag-active");
+      follow();
+    };
+    const move = ev => {
+      if (ev.pointerId !== id) return;
+      x = ev.clientX; y = ev.clientY;
+      if (!slot) { if (Math.hypot(x - x0, y - y0) < 6) return; begin(); }
+      ev.preventDefault();
+      place();
       if (y < 60) scrollBy(0, -14); else if (y > innerHeight - 60) scrollBy(0, 14);
       follow();
     };
-    const end = () => {
-      src.removeEventListener("pointermove", move);
-      src.removeEventListener("pointerup", end);
-      src.removeEventListener("pointercancel", end);
-      if (!dragging) return;
+    const finish = drop => {
+      if (done) return;
+      done = true;
+      removeEventListener("pointermove", move);
+      removeEventListener("pointerup", up);
+      removeEventListener("pointercancel", cancel);
+      removeEventListener("keydown", esc);
+      removeEventListener("blur", cancel);
+      src.removeEventListener("lostpointercapture", lost);
+      if (!slot) return;
+      if (drop && slot.parentElement) slot.replaceWith(card); else slot.remove();
       card.classList.remove("dragging");
-      card.style.transform = "";
-      groups = readGroups(); saveGroups(); renderGroups();
+      grid.classList.remove("drag-active");
+      for (const k of ["left", "top", "width", "height"]) card.style[k] = "";
+      getSelection()?.removeAllRanges();
+      if (drop) { groups = readGroups(); saveGroups(); }
+      renderGroups();
     };
-    src.addEventListener("pointermove", move);
-    src.addEventListener("pointerup", end);
-    src.addEventListener("pointercancel", end);
+    const up = ev => { if (ev.pointerId === id) finish(true); };
+    const cancel = () => finish(false);
+    const esc = ev => { if (ev.key === "Escape") finish(false); };
+    // Capture lost without a release (the browser took the pointer back): drop where the slot is.
+    const lost = () => setTimeout(() => finish(true), 0);
+    addEventListener("pointermove", move, { passive: false });
+    addEventListener("pointerup", up);
+    addEventListener("pointercancel", cancel);
+    addEventListener("keydown", esc);
+    addEventListener("blur", cancel);
+    src.addEventListener("lostpointercapture", lost);
   }
   // No native link dragging while arranging
   grid.addEventListener("dragstart", e => { if (grid.classList.contains("editing")) e.preventDefault(); });
