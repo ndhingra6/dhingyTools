@@ -6,7 +6,7 @@ import { fromBookmark } from './importer.js';
 import { h, toast, downloadFile } from './ui.js';
 
 const view = document.getElementById('view');
-const TITLES = { week: 'Meal plan', list: 'Shopping list', recipes: 'Recipes' };
+const TITLES = { week: 'Meal plan', list: 'Shopping list', recipes: 'Recipes', cook: 'Cook from what I have' };
 
 function route() {
   const name = location.hash.replace(/^#\/?/, '').split(/[/?]/)[0] || 'week';
@@ -17,6 +17,7 @@ function build(name) {
   switch (name) {
     case 'list': return V.shoppingList();
     case 'recipes': return V.recipes();
+    case 'cook': return V.cook();
     default: return V.week();
   }
 }
