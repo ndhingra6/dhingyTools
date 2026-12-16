@@ -5,10 +5,11 @@
 // change, so a new phone or the installed iPhone app starts with your data
 // instead of empty.
 //
-// - The token (and the optional passphrase) stay in this browser under
-//   CONFIG_KEY, which backup.js treats as a secret: never backed up or synced.
-// - With a passphrase the file is encrypted (AES-GCM, key from PBKDF2), so
-//   someone who only has the gist's link can't read it.
+// - The token and passphrase stay in this browser under CONFIG_KEY, which
+//   backup.js treats as a secret: never backed up or synced.
+// - A passphrase is required and the file is always encrypted (AES-GCM, key
+//   from PBKDF2), because anyone with a secret gist's link can open it, and
+//   a gist keeps every earlier version in its history.
 // - Nothing is ever merged key by key: when this device and another have both
 //   changed since they last synced, the user chooses which copy to keep.
 //
@@ -23,8 +24,26 @@ const API = 'https://api.github.com';
 const DESCRIPTION = 'dhingyTools data, synced between my devices (made by dhingyTools). Keep it secret.';
 const ITERATIONS = 250000;
 
-/** Where to make a token that can only read and write gists. */
-export const TOKEN_URL = 'https://github.com/settings/tokens/new?scopes=gist&description=dhingyTools%20sync';
+/**
+ * Where to make a fine-grained token: the user gives it only the "Gists"
+ * account permission (read and write) and an expiry date.
+ */
+export const TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new';
+/** The shortest passphrase accepted. A passphrase is required: without one, anyone with the gist's link could read it. */
+export const MIN_PASSPHRASE = 8;
+
+// Fields a sync writes back. The token and passphrase are never among them,
+// so a passphrase typed (or sync turned off) while a sync runs is kept.
+const STATE = ['gistId', 'login', 'remoteVersion', 'syncedFp', 'lastSync', 'lastDevice', 'lastRemoteDate', 'conflict', 'error'];
+function saveState(storage, started, cfg) {
+  const now = loadConfig(storage);
+  if (!now || now.token !== started.token) return; // turned off or changed meanwhile
+  const next = { ...now };
+  for (const k of STATE) next[k] = cfg[k];
+  // A passphrase changed meanwhile: its error, if any, is no longer known.
+  if (now.passphrase !== started.passphrase && /passphrase/i.test(next.error)) next.error = '';
+  saveConfig(next, storage);
+}
 
 // --- Settings saved in this browser ----------------------------------------
 
@@ -168,7 +187,7 @@ function explain(status, body) {
   if (status === 401) return 'GitHub didn’t accept that token. It may have expired or been deleted: make a new one and turn sync on again.';
   if (status === 403 && /rate limit/i.test(body?.message || '')) return 'GitHub is limiting how often this token can be used. Sync will try again later.';
   if (status === 403 || status === 404) {
-    if (/scope|permission|Resource not accessible/i.test(body?.message || '')) return 'That token can’t read or write gists. Make one with the “gist” box ticked.';
+    if (/scope|permission|Resource not accessible/i.test(body?.message || '')) return 'That token can’t read or write gists. Make one with Gists set to “Read and write” (or a classic token with the “gist” box ticked).';
   }
   if (status === 422) return 'GitHub couldn’t save the synced file. Try again in a minute.';
   return `GitHub answered with an error (${status}). Try again in a minute.`;
@@ -280,17 +299,18 @@ const ALL = APPS.map(a => a.id);
  * 'push' (keep this device's data and overwrite the gist) or 'pull' (replace
  * this device's data with the gist's).
  *
- * `canPull()` is asked just before data here is replaced in 'auto' mode; if
- * it returns false (say, the page changed something since it opened) the sync
- * is treated as a conflict instead.
+ * Just before data here is replaced in 'auto' mode, it checks that nothing
+ * was saved here while the sync ran; if something was, it's a conflict.
  *
  * Returns { action: 'off' | 'none' | 'pushed' | 'pulled' | 'adopted' | 'conflict', cfg }.
  * Throws an Error fit to show; the error is also saved on the config.
  */
-export async function syncOnce(storage, { mode = 'auto', fetchFn = globalThis.fetch, now = new Date(), device = deviceName(), canPull = () => true } = {}) {
+export async function syncOnce(storage, { mode = 'auto', fetchFn = globalThis.fetch, now = new Date(), device = deviceName() } = {}) {
   let cfg = loadConfig(storage);
   if (!cfg) return { action: 'off', cfg: null };
+  const started = cfg;
   try {
+    if (!cfg.passphrase) throw new Error('Sync needs a passphrase, so only your devices can read the synced data. Add one in Backup.');
     const local = snapshot(storage);
     const fp = fingerprint(local);
     if (!cfg.gistId) cfg.gistId = await findGist(cfg.token, { fetchFn });
@@ -329,7 +349,7 @@ export async function syncOnce(storage, { mode = 'auto', fetchFn = globalThis.fe
         // Only open the file when it could matter: it may need decrypting.
         const same = (first || remoteChanged) ? fingerprint((await read()).data) === fp : false;
         action = decide({ first, localEmpty: isEmpty(local), localChanged, remoteChanged, same });
-        if (action === 'pull' && !canPull()) action = 'conflict';
+        if (action === 'pull' && fingerprint(snapshot(storage)) !== fp) action = 'conflict';
         if (action === 'pull') action = await pull();
         else if (action === 'push') action = await push();
         else if (action === 'adopt') { settle({ syncedFp: fp }); action = 'adopted'; }
@@ -339,11 +359,11 @@ export async function syncOnce(storage, { mode = 'auto', fetchFn = globalThis.fe
         }
       }
     }
-    saveConfig(cfg, storage);
-    return { action, cfg };
+    saveState(storage, started, cfg);
+    return { action, cfg: loadConfig(storage) };
   } catch (e) {
     // The config may have been turned off meanwhile; don't bring it back.
-    if (loadConfig(storage)) saveConfig({ ...cfg, error: e.message || 'Sync didn’t work.' }, storage);
+    saveState(storage, started, { ...cfg, error: e.message || 'Sync didn’t work.' });
     throw e;
   }
 }

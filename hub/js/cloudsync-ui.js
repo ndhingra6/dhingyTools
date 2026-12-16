@@ -1,6 +1,6 @@
 // The "Sync between devices" part of the home page's Backup dialog. The logic
 // is in cloudsync.js; background syncing is in cloudsync-auto.js.
-import { TOKEN_URL, loadConfig, saveConfig, whoAmI } from './cloudsync.js';
+import { TOKEN_URL, MIN_PASSPHRASE, loadConfig, saveConfig, whoAmI } from './cloudsync.js';
 import { makeBackup, backupFileName, snapshot } from './backup.js';
 
 const $ = id => document.getElementById(id);
@@ -29,13 +29,13 @@ function render() {
   $('sy-on-panel').hidden = !cfg;
   $('sy-reuse').hidden = !homeMaintToken();
   if (!cfg) return;
-  const parts = [`Sync is on${cfg.login ? ` with GitHub account ${cfg.login}` : ''}${cfg.passphrase ? ', encrypted with your passphrase' : ''}.`];
+  const parts = [`Sync is on${cfg.login ? ` with GitHub account ${cfg.login}` : ''}, encrypted with your passphrase.`];
   if (cfg.lastSync) parts.push(`Last checked ${when(cfg.lastSync)}.`);
   if (cfg.lastRemoteDate) parts.push(`Newest data is from ${cfg.lastDevice || 'a device'}, ${when(cfg.lastRemoteDate)}.`);
   $('sy-state').textContent = parts.join(' ');
   $('sy-conflict').hidden = !cfg.conflict;
   $('sy-other').textContent = cfg.lastDevice ? `your ${cfg.lastDevice}` : 'another device';
-  $('sy-pass-fix').hidden = !/passphrase/i.test(cfg.error);
+  $('sy-pass-fix').hidden = !/passphrase/i.test(cfg.error) && !!cfg.passphrase;
   if (cfg.error && !status.textContent) say(cfg.error);
 }
 
@@ -76,6 +76,7 @@ $('sy-reuse').onclick = () => { $('sy-token').value = homeMaintToken(); say('Usi
 $('sy-on').onclick = async () => {
   const token = $('sy-token').value.trim();
   if (!token) { say('Paste a GitHub token first.'); $('sy-token').focus(); return; }
+  if ($('sy-pass').value.length < MIN_PASSPHRASE) { say(`Choose a passphrase of at least ${MIN_PASSPHRASE} characters. It encrypts your data, so only your devices can read it.`); $('sy-pass').focus(); return; }
   $('sy-on').disabled = true;
   say('Checking the token…');
   try {
@@ -92,8 +93,10 @@ $('sy-on').onclick = async () => {
 
 $('sy-now').onclick = () => {
   const cfg = loadConfig();
-  if (cfg && !$('sy-pass-fix').hidden && $('sy-pass2').value) {
-    saveConfig({ ...cfg, passphrase: $('sy-pass2').value, error: '' });
+  const pass2 = $('sy-pass2').value;
+  if (cfg && !$('sy-pass-fix').hidden && pass2) {
+    if (pass2.length < MIN_PASSPHRASE) { say(`The passphrase is at least ${MIN_PASSPHRASE} characters.`); return; }
+    saveConfig({ ...cfg, passphrase: pass2, error: '' });
     $('sy-pass2').value = '';
   }
   go('auto');
@@ -112,9 +115,21 @@ $('sy-use-other').onclick = () => {
 $('sy-off-btn').onclick = () => {
   if (!confirm('Turn off sync on this device? Your data here stays, and so does the copy in your gist.')) return;
   saveConfig(null);
+  auto().then(m => m.notice());
   say('Sync is off on this device.');
   render();
 };
 
-$('bk-btn').addEventListener('click', () => { say(''); render(); });
+$('bk-btn').addEventListener('click', () => { say(''); render(); auto().then(m => m.notice()); });
+$('bkdlg').addEventListener('close', () => { if (loadConfig()) auto().then(m => m.notice()); });
 document.addEventListener('dt-sync', () => { if ($('bkdlg').open) render(); });
+
+// The "Sync is paused" notice on every page links here.
+function openFromLink() {
+  if (location.hash !== '#sync') return;
+  history.replaceState(null, '', location.pathname + location.search);
+  $('bk-btn').click();
+  $('sy-status').scrollIntoView({ block: 'center' });
+}
+window.addEventListener('hashchange', openFromLink);
+openFromLink();

@@ -40,7 +40,7 @@ const tools = () => ({
   'pantry:v1': JSON.stringify({ items: [{ name: 'rice' }] }),
   'dt-palette': 'ocean',
 });
-const turnOn = (storage, extra = {}) => saveConfig({ token: 'tok', ...extra }, storage);
+const turnOn = (storage, extra = {}) => saveConfig({ token: 'tok', passphrase: 'pw-12345', ...extra }, storage);
 
 test('the sync settings are a secret: never backed up or synced', () => {
   assert.ok(isSecret(CONFIG_KEY));
@@ -124,8 +124,15 @@ test('changes go both ways; nothing is pulled while this page has unsaved-to-syn
   assert.equal((await syncOnce(b, { fetchFn: gh.fetchFn })).action, 'pushed');
   assert.ok(!hasLocalChanges(b));
 
-  assert.equal((await syncOnce(a, { fetchFn: gh.fetchFn, canPull: () => false })).action, 'conflict', 'page changed since it opened');
-  assert.equal((await syncOnce(a, { fetchFn: gh.fetchFn })).action, 'pulled');
+  // Something saved here while the sync was reading the gist: not replaced.
+  const sneaky = async (url, opts) => {
+    const res = await gh.fetchFn(url, opts);
+    if (!opts.method || opts.method === 'GET') a.setItem('pantry:v1', '{"items":[{"name":"typed meanwhile"}]}');
+    return res;
+  };
+  assert.equal((await syncOnce(a, { fetchFn: sneaky })).action, 'conflict');
+  assert.equal(a.getItem('pantry:v1'), '{"items":[{"name":"typed meanwhile"}]}');
+  assert.equal((await syncOnce(a, { fetchFn: gh.fetchFn, mode: 'pull' })).action, 'pulled');
   assert.equal(a.getItem('pantry:v1'), JSON.stringify({ items: [] }));
 });
 
@@ -195,9 +202,37 @@ test('errors are readable and saved; a wrong passphrase never overwrites the gis
   assert.match(loadConfig(b).error, /passphrase/);
   assert.equal([...gh.gists.values()][0].content, before);
 
-  const bad = fakeStorage(tools()); saveConfig({ token: 'expired' }, bad);
+  const bad = fakeStorage(tools()); turnOn(bad, { token: 'expired' });
   await assert.rejects(syncOnce(bad, { fetchFn: gh.fetchFn }), /didn’t accept that token/);
   const offline = fakeStorage(tools()); turnOn(offline);
   await assert.rejects(syncOnce(offline, { fetchFn: async () => { throw new TypeError('fetch failed'); } }), e => e.offline);
   assert.deepEqual(await syncOnce(fakeStorage(), { fetchFn: gh.fetchFn }), { action: 'off', cfg: null });
+});
+
+test('a passphrase is required: nothing is ever sent unencrypted', async () => {
+  const gh = fakeGitHub();
+  const s = fakeStorage(tools()); turnOn(s, { passphrase: '' });
+  await assert.rejects(syncOnce(s, { fetchFn: gh.fetchFn }), /needs a passphrase/);
+  assert.equal(gh.gists.size, 0);
+  turnOn(s);
+  await syncOnce(s, { fetchFn: gh.fetchFn });
+  const content = [...gh.gists.values()][0].content;
+  assert.equal(JSON.parse(content).encrypted, true);
+  assert.ok(!content.includes('cx50'));
+});
+
+test('turning sync off, or typing a passphrase, while a sync runs is kept', async () => {
+  const gh = fakeGitHub();
+  const s = fakeStorage(tools()); turnOn(s);
+  const offMidway = async (url, opts) => { const r = await gh.fetchFn(url, opts); saveConfig(null, s); return r; };
+  await syncOnce(s, { fetchFn: offMidway });
+  assert.equal(loadConfig(s), null, 'still off');
+
+  const u = fakeStorage(tools()); turnOn(u);
+  await syncOnce(u, { fetchFn: gh.fetchFn });
+  const t = fakeStorage(tools()); turnOn(t, { passphrase: 'wrong-one' });
+  const typed = async (url, opts) => { const r = await gh.fetchFn(url, opts); saveConfig({ ...loadConfig(t), passphrase: 'new-pass-1' }, t); return r; };
+  await syncOnce(t, { fetchFn: typed }).catch(() => {});
+  assert.equal(loadConfig(t).passphrase, 'new-pass-1');
+  assert.equal(loadConfig(t).error, '', 'the old passphrase’s error is cleared');
 });
