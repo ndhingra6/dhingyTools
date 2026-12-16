@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeStorage } from '../test-support/fake-storage.js';
-import { shoppingSections, asText, loadMine, saveMine, setStore, addStore, removeStore, storeCounts, forStore, itemKey, DEFAULT_STORES, NO_STORE } from '../js/shopping.js';
+import { shoppingSections, asText, loadMine, saveMine, setStore, savedStore, addStore, removeStore, storeCounts, forStore, itemKey, DEFAULT_STORES, NO_STORE, STORE_OF_MAX } from '../js/shopping.js';
 import { addLowToList, quickAddShopping } from '../js/tool-widgets.js';
 
 const T = '2026-12-15';
@@ -74,25 +74,23 @@ test('adding and removing stores', () => {
   assert.equal(addStore(mine, '  Target '), 'Target');
   assert.equal(addStore(mine, 'target'), '');
   assert.equal(addStore(mine, ' '), '');
-  mine.shop = 'Target';
   saveMine(mine, st);
   assert.equal(find(shoppingSections(st, T), 'Lego set').store, 'Target'); // Gift Planner's store now matches
   const m2 = loadMine(st);
   setStore(m2, 'Onion', 'Target');
   removeStore(m2, 'Target');
-  assert.equal(m2.shop, '');
   saveMine(m2, st);
   const s = shoppingSections(st, T);
   assert.equal(find(s, 'Onion').store, '');
   assert.equal(find(s, 'Lego set').store, '');
 });
 
-test('bad saved data falls back safely; a store that no longer exists shows everything', () => {
-  const st = fakeStorage({ 'dt-shopping': json({ stores: ['Kroger', 'kroger', '', 5, NO_STORE], storeOf: { milk: 'Kroger', x: 7 }, shop: 'Aldi' }) });
+test('bad saved data falls back safely', () => {
+  const st = fakeStorage({ 'dt-shopping': json({ stores: ['Kroger', 'kroger', '', 5, NO_STORE], storeOf: { milk: 'Kroger', x: 7 } }) });
   const mine = loadMine(st);
   assert.deepEqual(mine.stores, ['Kroger']);
   assert.deepEqual(mine.storeOf, { milk: 'Kroger' });
-  assert.equal(mine.shop, '');
+  assert.equal('shop' in mine, false); // the store showing isn't saved: the list opens on All
   assert.deepEqual(loadMine(fakeStorage({ 'dt-shopping': '{oops' })).stores, DEFAULT_STORES);
 });
 
@@ -101,14 +99,42 @@ test('the home page adding to the list keeps your stores', () => {
   const mine = loadMine(st);
   addStore(mine, 'Aldi');
   setStore(mine, 'Milk', 'Aldi');
-  mine.shop = 'Aldi';
   saveMine(mine, st);
   assert.equal(addLowToList(st, 'm'), true);
   assert.equal(quickAddShopping(st, 'paper towels'), 1);
   const after = loadMine(st);
   assert.ok(after.stores.includes('Aldi'));
   assert.equal(after.storeOf.milk, 'Aldi');
-  assert.equal(after.shop, 'Aldi');
   const added = shoppingSections(st, T).find(s => s.id === 'mine').groups[0].items;
   assert.equal(added.find(i => i.name === 'Milk').store, 'Aldi');
+});
+
+test('past the cap the oldest store choices are dropped, not the newest', () => {
+  const st = fakeStorage();
+  const mine = loadMine(st);
+  for (let i = 0; i < STORE_OF_MAX; i++) setStore(mine, `item ${i}`, 'Kroger');
+  setStore(mine, 'item 0', 'Costco'); // changed again, so it's now among the newest
+  setStore(mine, 'brand new', 'Costco');
+  saveMine(mine, st);
+  const back = loadMine(st);
+  assert.equal(Object.keys(back.storeOf).length, STORE_OF_MAX);
+  assert.equal(back.storeOf['brand new'], 'Costco');
+  assert.equal(back.storeOf['item 0'], 'Costco');
+  assert.equal(back.storeOf['item 1'], undefined); // the oldest went
+  // Saved data over the cap (from before) keeps its last entries too.
+  const big = Object.fromEntries(Array.from({ length: STORE_OF_MAX + 5 }, (_, i) => [`n${i}`, 'Kroger']));
+  const loaded = loadMine(fakeStorage({ 'dt-shopping': json({ storeOf: big }) }));
+  assert.equal(loaded.storeOf.n0, undefined);
+  assert.equal(loaded.storeOf[`n${STORE_OF_MAX + 4}`], 'Kroger');
+});
+
+test('savedStore tells a chosen store, a chosen "no store" and no choice apart', () => {
+  const mine = loadMine(fakeStorage());
+  setStore(mine, 'Milk', 'Kroger');
+  setStore(mine, 'Bread', '');
+  assert.equal(savedStore(mine, '🥛 milk'), 'Kroger');
+  assert.equal(savedStore(mine, 'Bread'), NO_STORE);
+  assert.equal(savedStore(mine, 'Eggs'), '');
+  removeStore(mine, 'Kroger');
+  assert.equal(savedStore(mine, 'Milk'), ''); // its store is gone, so it can get a new one
 });

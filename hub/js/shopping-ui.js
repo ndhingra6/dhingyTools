@@ -1,5 +1,5 @@
 // The shopping list page (hub/shopping.html). The logic is in shopping.js.
-import { shoppingSections, asText, loadMine, saveMine, storeCounts, forStore, setStore, addStore, removeStore, NO_STORE } from './shopping.js';
+import { shoppingSections, asText, loadMine, saveMine, storeCounts, forStore, setStore, savedStore, addStore, removeStore, NO_STORE } from './shopping.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, attrs = {}, ...kids) => {
@@ -14,6 +14,8 @@ const el = (tag, attrs = {}, ...kids) => {
 };
 const uid = () => (crypto.randomUUID?.() || `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`);
 let sections = [];
+// The store whose list is showing ('' for all, NO_STORE for no store). Not
+// saved: the list opens on All each time.
 let shop = '';
 const update = fn => { const mine = loadMine(); fn(mine); saveMine(mine); render(); };
 
@@ -55,9 +57,16 @@ function sectionEl(s) {
     if (!text) return;
     const mine = loadMine();
     mine.extras.push({ id: uid(), text });
-    // Added while shopping one store's list: it goes on that store's list.
-    if (mine.shop && mine.shop !== NO_STORE) setStore(mine, text, mine.shop);
+    // Added while shopping one store's list: a new item goes on that store's
+    // list, but an item that already has a store keeps it.
+    const had = savedStore(mine, text);
+    let note = '';
+    if (shop && shop !== NO_STORE) {
+      if (!had) setStore(mine, text, shop);
+      else if (had !== shop) note = had === NO_STORE ? `Added. ${text} is set to no store, so it's under No store.` : `Added. ${text} is bought at ${had}, so it's on that list. Change its store to move it.`;
+    }
     saveMine(mine); input.value = ''; render();
+    $('status').textContent = note;
     $('list').querySelector('form.add input')?.focus();
   } }, el('input', { name: 'text', maxlength: 120, placeholder: 'Add something…', 'aria-label': 'Add something to the list', autocomplete: 'off' }), el('button', { class: 'btn primary', type: 'submit' }, 'Add')) : null;
   return el('section', {}, head, body, empty, add);
@@ -65,7 +74,7 @@ function sectionEl(s) {
 
 function storeBar(all, mine) {
   const chip = (value, label, left) => el('button', { type: 'button', class: 'chip', 'aria-pressed': String(shop === value),
-    onclick: () => update(m => { m.shop = value; }) }, label, left != null ? el('span', { class: 'n' }, String(left)) : null);
+    onclick: () => { shop = value; $('status').textContent = ''; render(); } }, label, left != null ? el('span', { class: 'n' }, String(left)) : null);
   const counts = storeCounts(all, mine.stores);
   const none = counts.pop();
   const edit = el('details', { class: 'edit-stores' }, el('summary', {}, 'Stores…'),
@@ -74,7 +83,10 @@ function storeBar(all, mine) {
     el('form', { class: 'add', onsubmit: e => {
       e.preventDefault();
       const name = e.target.elements.store.value;
-      update(m => { if (!addStore(m, name)) $('status').textContent = 'That store is blank or already on your list.'; });
+      const mine = loadMine();
+      // Not added: leave the text in the box so it can be fixed.
+      if (!addStore(mine, name)) { $('status').textContent = name.trim() ? `${name.trim()} is already one of your stores.` : 'Type a store name first.'; return; }
+      saveMine(mine); $('status').textContent = ''; render();
     } }, el('input', { name: 'store', maxlength: 40, placeholder: 'Add a store…', 'aria-label': 'Add a store', autocomplete: 'off' }), el('button', { class: 'btn', type: 'submit' }, 'Add')));
   const wasOpen = $('stores').querySelector('details')?.open;
   if (wasOpen) edit.open = true;
@@ -85,13 +97,14 @@ function storeBar(all, mine) {
 function render() {
   const all = shoppingSections(localStorage);
   const mine = loadMine();
-  shop = mine.shop;
+  if (shop && shop !== NO_STORE && !mine.stores.includes(shop)) shop = ''; // store removed
   sections = forStore(all, shop);
   storeBar(all, mine);
   const title = shop === NO_STORE ? 'No store set' : shop;
   $('title').textContent = title ? `Shopping list: ${title}` : 'Shopping list';
   document.title = `${title ? `${title} · ` : ''}Shopping list · dhingyTools`;
   $('list').replaceChildren(...sections.map(sectionEl));
+  $('clear').textContent = shop ? `Clear ${shop === NO_STORE ? 'No store' : shop} ticks` : 'Clear all ticks';
   const shown = sections.flatMap(s => s.groups.flatMap(g => g.items));
   const done = shown.filter(i => i.checked).length;
   $('prog').style.width = shown.length ? `${(done / shown.length) * 100}%` : '0';
@@ -106,7 +119,14 @@ if (navigator.share) {
   $('share').onclick = () => navigator.share({ title: 'Shopping list', text: asText(sections, shop) }).catch(() => {});
 }
 $('print').onclick = () => print();
-$('clear').onclick = () => { const mine = loadMine(); mine.checked = {}; saveMine(mine); render(); $('status').textContent = 'Ticks cleared (ticks made in Meal Planner stay there).'; };
+// With one store showing, only that store's ticks are cleared.
+$('clear').onclick = () => {
+  const mine = loadMine();
+  if (shop) for (const it of sections.flatMap(s => s.groups.flatMap(g => g.items))) delete mine.checked[it.key];
+  else mine.checked = {};
+  saveMine(mine); render();
+  $('status').textContent = `Ticks cleared${shop ? ` for ${shop === NO_STORE ? 'items with no store' : shop}` : ''} (ticks made in Meal Planner stay there).`;
+};
 
 render();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });

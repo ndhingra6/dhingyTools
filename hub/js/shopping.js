@@ -42,6 +42,8 @@ function read(storage, key, normalize) {
 export const DEFAULT_STORES = ['Costco', 'Kroger', 'Home Depot', 'Micro Center'];
 /** The store "view" that shows only items with no store set. */
 export const NO_STORE = '-';
+/** How many item names keep a store choice; past this the oldest choices are dropped. */
+export const STORE_OF_MAX = 1000;
 
 const cleanStore = x => (typeof x === 'string' ? x.trim().replace(/\s+/g, ' ').slice(0, 40) : '');
 const sameStore = (a, b) => a.toLowerCase() === b.toLowerCase();
@@ -67,12 +69,13 @@ export function loadMine(storage = globalThis.localStorage) {
   }
   const storeOf = {};
   if (raw.storeOf && typeof raw.storeOf === 'object') {
-    for (const [k, v] of Object.entries(raw.storeOf).slice(0, 1000)) {
+    // Newest choices are last (setStore moves a changed one to the end), so
+    // past the cap the oldest are let go rather than the newest.
+    for (const [k, v] of Object.entries(raw.storeOf).slice(-STORE_OF_MAX)) {
       const name = cleanStore(v);
       if (k && name) storeOf[k.slice(0, 120)] = name;
     }
   }
-  const shop = cleanStore(raw.shop);
   return {
     checked: raw.checked && typeof raw.checked === 'object' ? Object.fromEntries(Object.entries(raw.checked).filter(([, v]) => v === true)) : {},
     // src: where an item came from when another part of the site added it
@@ -83,8 +86,6 @@ export function loadMine(storage = globalThis.localStorage) {
     stores,
     // itemKey(name) -> store name, set by you on the list.
     storeOf,
-    // The store whose list is showing: '' for everything, NO_STORE for items with no store.
-    shop: shop === NO_STORE ? NO_STORE : stores.find(s => sameStore(s, shop)) || '',
   };
 }
 export function saveMine(mine, storage = globalThis.localStorage) {
@@ -228,13 +229,24 @@ export function storeFor(mine, name, suggest = '') {
   return (pick && mine.stores.find(s => sameStore(s, pick))) || '';
 }
 
+/** The store you chose for an item name: a store, NO_STORE, or '' when you never chose one. */
+export function savedStore(mine, name) {
+  const set = mine.storeOf[itemKey(name)];
+  if (!set || set === NO_STORE) return set || '';
+  return mine.stores.find(s => sameStore(s, set)) || '';
+}
+
 /** Sets (or, with '' as the store, clears) the store an item name is bought at. */
 export function setStore(mine, name, store) {
   const k = itemKey(name);
   if (!k) return mine;
   const name2 = cleanStore(store);
   // NO_STORE is kept (rather than deleting) so a Gift Planner store isn't suggested again.
+  // Deleting first moves the choice to the end, where the newest are kept.
+  delete mine.storeOf[k];
   mine.storeOf[k] = name2 && mine.stores.some(s => sameStore(s, name2)) ? mine.stores.find(s => sameStore(s, name2)) : NO_STORE;
+  const keys = Object.keys(mine.storeOf);
+  for (const old of keys.slice(0, Math.max(0, keys.length - STORE_OF_MAX))) delete mine.storeOf[old];
   return mine;
 }
 
@@ -249,7 +261,6 @@ export function addStore(mine, name) {
 /** Removes a store. Its items go back to no store (they keep it if you add the store again). */
 export function removeStore(mine, name) {
   mine.stores = mine.stores.filter(s => !sameStore(s, name));
-  if (mine.shop && sameStore(mine.shop, name)) mine.shop = '';
   return mine;
 }
 
