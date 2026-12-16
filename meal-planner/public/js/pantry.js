@@ -5,7 +5,7 @@
 // on its own with npm run serve). The Shopping List on the home page uses
 // it too, so both lists agree.
 import { normalizeState, placeOf } from '../../../pantry/public/js/store.js';
-import { useByLevel, qtyText } from '../../../pantry/public/js/stock.js';
+import { useByLevel, qtyText, whenText } from '../../../pantry/public/js/stock.js';
 import { parseLine, unitOf } from './ingredients.js';
 import { todayISO } from './dates.js';
 
@@ -63,4 +63,31 @@ export function onHandFor(settings, storage = globalThis.localStorage, today = t
   if (settings?.usePantry === false) return null;
   const p = readPantry(storage);
   return p && p.items.length ? lookup(onHandFrom(p, today)) : null;
+}
+
+/**
+ * What's on hand for "Cook from what I have", by shopping-list key:
+ * { key, name, text, soon, useBy, when }. soon is true when something is to
+ * be used today or in the next few days (useBy is the earliest such date).
+ * Used-up and expired food doesn't count, as on the shopping list.
+ */
+export function stockFrom(pantry, today = todayISO()) {
+  const out = new Map();
+  if (!pantry) return out;
+  for (const it of pantry.items) {
+    const level = useByLevel(it, today);
+    if (it.qty === 0 || level === 'expired') continue;
+    const key = pantryKey(it);
+    if (!key) continue;
+    const e = out.get(key) || { key, name: it.name, parts: [], soon: false, useBy: null, when: '' };
+    e.parts.push(`${it.qty == null ? 'some' : qtyText(it)} in the ${placeOf(it.place).name.toLowerCase()}`);
+    if ((level === 'today' || level === 'soon') && (!e.useBy || it.useBy < e.useBy)) {
+      e.soon = true;
+      e.useBy = it.useBy;
+      e.when = whenText(it, today);
+    }
+    out.set(key, e);
+  }
+  for (const e of out.values()) e.text = e.parts.join(', ');
+  return out;
 }

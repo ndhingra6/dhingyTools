@@ -1,4 +1,4 @@
-// The three pages: the week plan, the shopping list and the recipe book.
+// The pages: the week plan, the shopping list, the recipe book and what to cook from the pantry.
 import { store, today, thisWeek, shownWeek, showWeek, go, money } from './ctx.js';
 import { mealsCost, recipeCost, itemCost } from './cost.js';
 import { h, icon, button, linkButton, plural, toast, downloadFile } from './ui.js';
@@ -6,6 +6,7 @@ import { SLOTS } from './store.js';
 import { addDays, weekDays, weekLabel, dayName, dayShort, dayNum, shortDate } from './dates.js';
 import { buildList, groupByAisle, listAsText } from './grocery.js';
 import { DEFAULT_AISLES } from './ingredients.js';
+import { cookFromPantry, unusedSoon } from './cook.js';
 import { pickMealDialog, mealDialog, recipeDialog, recipeView, itemDialog, fillDialog, importDialog, pricesDialog } from './forms.js';
 
 const S = () => store.state.settings;
@@ -277,6 +278,68 @@ export function recipes() {
         h('h2', null, all.length ? 'No recipes match' : 'No recipes yet'),
         all.length ? button('Show all recipes', { onclick: () => { query = ''; tagFilter = ''; document.dispatchEvent(new Event('mp-render')); } })
           : button('Add your first recipe', { kind: 'primary', ico: 'plus', onclick: () => recipeDialog() })));
+}
+
+// ---------- Cook from what I have ----------
+
+let readyOnly = false;
+
+function cookCard(s) {
+  const r = s.recipe;
+  const total = s.have.length + s.need.length;
+  return h('li', { class: 'recipe card cook' },
+    h('button', { type: 'button', class: 'recipe-open', onclick: () => recipeView(r.id), 'aria-label': `Open ${r.name}` }),
+    h('div', { class: 'recipe-top' },
+      h('span', { class: 'recipe-emoji', 'aria-hidden': 'true' }, r.emoji),
+      r.favorite ? h('span', { class: 'fav on', title: 'Favourite', 'aria-label': 'Favourite' }, icon('star')) : null),
+    h('h3', { class: 'recipe-name' }, r.name),
+    h('p', { class: 'recipe-meta muted small' }, [r.minutes ? `${r.minutes} min` : null,
+      s.need.length ? `you have ${s.have.length} of ${total}` : 'you have everything'].filter(Boolean).join(' · ')),
+    h('div', { class: 'tags' }, s.have.map(x => h('span', {
+      class: `tag${x.stock.soon ? ' soon' : ''}`,
+      title: x.stock.soon ? `${x.stock.when}: ${x.stock.text}` : `You have ${x.stock.text}`,
+    }, x.stock.soon ? '⏰ ' : '', x.name))),
+    s.need.length ? h('p', { class: 'cook-need small muted' }, `To buy: ${s.need.map(x => x.name).join(', ')}`) : null,
+    h('div', { class: 'recipe-acts' },
+      button('Add to plan', { kind: 'small soft', ico: 'calendarPlus', onclick: () => mealDialog(null, null, { recipeId: r.id }) })));
+}
+
+export function cook() {
+  const pantryLink = pantryMod?.PANTRY_URL || '../../pantry/public/';
+  const head = sub => h('div', { class: 'page-head' },
+    h('div', null, h('h1', null, 'Cook from what I have'), h('p', { class: 'muted' }, sub)));
+  const stock = pantryMod ? pantryMod.stockFrom(pantryMod.readPantry()) : new Map();
+  if (!stock.size) {
+    return h('div', { class: 'stack' }, head('Recipes that use the food you already have, with what needs eating soon first.'),
+      h('div', { class: 'card empty' }, h('span', { class: 'big-emoji', 'aria-hidden': 'true' }, '🥫'),
+        h('h2', null, 'Nothing in Pantry & Freezer yet'),
+        h('p', null, 'Add what’s in your cupboards, fridge and freezer in Pantry & Freezer (in this same browser), and recipes that use it show up here.'),
+        h('a', { class: 'btn primary', href: pantryLink }, 'Open Pantry & Freezer')));
+  }
+  const all = cookFromPantry(store.state.recipes, stock, { staples: S().staples });
+  const ready = all.filter(s => !s.need.length).length;
+  if (readyOnly && !ready) readyOnly = false;
+  const shown = readyOnly ? all.filter(s => !s.need.length) : all;
+  const left = unusedSoon(stock, all);
+  const soonCount = [...stock.values()].filter(x => x.soon).length;
+  const rerender = () => document.dispatchEvent(new Event('mp-render'));
+
+  return h('div', { class: 'stack' },
+    head(all.length
+      ? [`${plural(all.length, 'recipe')} use${all.length === 1 ? 's' : ''} food you have`, ready ? `, and you can make ${ready} without shopping` : '', '. ',
+        soonCount ? 'Food to use soon is marked ⏰ and comes first.' : 'Nothing needs using up soon.']
+      : 'None of your recipes use what’s in Pantry & Freezer yet.'),
+    ready && ready < all.length ? h('div', { class: 'chips', role: 'group', 'aria-label': 'Filter' },
+      h('button', { type: 'button', class: `chip${readyOnly ? ' on' : ''}`, 'aria-pressed': String(readyOnly), onclick: () => { readyOnly = !readyOnly; rerender(); } }, `Nothing to buy (${ready})`)) : null,
+    shown.length ? h('ul', { class: 'recipes' }, shown.map(cookCard))
+      : h('div', { class: 'card empty' }, h('span', { class: 'big-emoji', 'aria-hidden': 'true' }, '📖'),
+        h('h2', null, 'No matches yet'),
+        h('p', null, 'Add recipes whose ingredients use what you have, one per line, and they show up here.'),
+        button('Add recipe', { kind: 'primary', ico: 'plus', onclick: () => recipeDialog() })),
+    left.length ? h('div', { class: 'card cook-left' },
+      h('h2', null, 'To use soon, with no recipe yet'),
+      h('div', { class: 'tags' }, left.map(x => h('span', { class: 'tag soon', title: x.text }, `${x.name} · ${x.when}`))),
+      h('p', { class: 'muted small' }, ['From ', h('a', { href: pantryLink }, 'Pantry & Freezer'), '.'])) : null);
 }
 
 export { go };

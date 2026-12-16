@@ -438,6 +438,10 @@ textarea[name="ingredients"] { font-size: .95rem; line-height: 1.55; }
 .cost-main { display: flex; align-items: center; gap: 7px; padding: 9px 12px; border-radius: 11px; background: var(--accent-soft); }
 .cost-main .ico { width: 17px; height: 17px; color: var(--accent); }
 .tag.soon { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+.cook .tags { margin-top: 4px; }
+.cook-need { position: relative; margin: 6px 0 0; }
+.cook-left h2 { font-size: 1rem; margin: 0 0 8px; }
+.cook-left p { margin: 8px 0 0; }
 .price-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; max-height: min(56vh, 520px); overflow: auto; }
 .price-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; align-items: center; padding: 9px 2px; }
 .price-list li + li { border-top: 1px solid var(--border); }
