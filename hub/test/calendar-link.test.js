@@ -12,14 +12,14 @@ const data = () => ({
 });
 
 // A fake GitHub: keeps gists in a Map and records every call.
-function fakeGitHub({ gists = new Map(), fail = null } = {}) {
+function fakeGitHub({ gists = new Map(), fail = null, message = 'Bad credentials' } = {}) {
   const calls = [];
   let n = 0;
   const reply = (status, body) => ({ status, ok: status >= 200 && status < 300, json: async () => body });
   const fetchFn = async (url, opts) => {
     const path = url.replace('https://api.github.com', '');
     calls.push({ method: opts.method, path, body: opts.body ? JSON.parse(opts.body) : null });
-    if (fail) return reply(fail, { message: 'Bad credentials' });
+    if (fail) return reply(fail, { message });
     if (opts.method === 'GET' && path.startsWith('/gists?')) return reply(200, [...gists.values()]);
     if (opts.method === 'POST') {
       const id = `g${++n}`;
@@ -38,7 +38,7 @@ function fakeGitHub({ gists = new Map(), fail = null } = {}) {
 
 test('the link record is loaded and saved, and is never backed up or synced', () => {
   const s = fakeStorage({ [LINK_KEY]: json({ token: 't', gistId: 'g', login: 'nik', skip: ['vehicle-log', 3] }) });
-  assert.deepEqual(loadLink(s), { token: 't', gistId: 'g', login: 'nik', skip: ['vehicle-log'], fp: '', lastSync: '', error: '' });
+  assert.deepEqual(loadLink(s), { token: 't', gistId: 'g', login: 'nik', skip: ['vehicle-log'], fp: '', lastSync: '', error: '', stop: false });
   assert.equal(loadLink(fakeStorage({ [LINK_KEY]: 'not json' })), null);
   assert.equal(loadLink(fakeStorage({ [LINK_KEY]: json({ token: '' }) })), null);
   saveLink(null, s);
@@ -116,10 +116,42 @@ test('another device finds the same gist, so the link is the same', async () => 
   assert.ok(!gh.calls.some(c => c.method === 'POST'));
 });
 
-test('a deleted gist is made again', async () => {
+test('turned off on another device: the gist is gone, so the link turns off here too', async () => {
   const gh = fakeGitHub();
-  const next = await publish({ token: 'tok', gistId: 'gone', login: 'nik', skip: [] }, 'X', { fetchFn: gh.fetchFn, now });
-  assert.equal(next.gistId, 'g1');
+  await assert.rejects(publish({ token: 'tok', gistId: 'gone', login: 'nik', skip: [] }, 'X', { fetchFn: gh.fetchFn, now }), e => e.gone === true);
+  const s = fakeStorage({ ...data(), [LINK_KEY]: json({ token: 'tok', gistId: 'gone', login: 'nik', fp: 'old' }) });
+  const r = await refresh(s, { fetchFn: gh.fetchFn, now });
+  assert.equal(r.action, 'off');
+  assert.equal(loadLink(s), null);
+  assert.ok(!gh.calls.some(c => c.method === 'POST'), 'no new gist');
+});
+
+test('nothing is written until sync says this device has the newest data', async () => {
+  const gh = fakeGitHub();
+  const s = fakeStorage({ ...data(), [LINK_KEY]: json({ token: 'tok' }) });
+  let asked = 0;
+  const r = await refresh(s, { fetchFn: gh.fetchFn, now, ready: async () => { asked++; return false; } });
+  assert.equal(r.action, 'waiting');
+  assert.equal(asked, 1);
+  assert.equal(gh.calls.length, 0);
+  // Sync brought in newer data: the file is built from it.
+  await refresh(s, { fetchFn: gh.fetchFn, now, ready: async () => {
+    s.setItem('home-maint:v1', json({ home: { setUp: true }, tasks: [{ id: 't1', title: 'Paint fence', every: 12, unit: 'month', nextDue: '2026-12-22' }] }));
+    return true;
+  } });
+  assert.match(gh.calls.find(c => c.method === 'POST').body.files[FILE].content, /Paint fence/);
+  // Unchanged dates don't even ask sync.
+  asked = 0;
+  assert.equal((await refresh(s, { fetchFn: gh.fetchFn, now, ready: async () => { asked++; return true; } })).action, 'same');
+  assert.equal(asked, 0);
+});
+
+test('a rate limit only delays; it does not stop updates', async () => {
+  for (const [fail, message] of [[403, 'API rate limit exceeded for this token'], [429, 'Too many requests']]) {
+    const s = fakeStorage({ ...data(), [LINK_KEY]: json({ token: 'tok' }) });
+    await assert.rejects(refresh(s, { fetchFn: fakeGitHub({ fail, message }).fetchFn, now }), /short pause/);
+    assert.equal(loadLink(s).stop, false);
+  }
 });
 
 test('a refused token is saved as the error and thrown', async () => {
@@ -127,6 +159,11 @@ test('a refused token is saved as the error and thrown', async () => {
   const s = fakeStorage({ ...data(), [LINK_KEY]: json({ token: 'bad' }) });
   await assert.rejects(refresh(s, { fetchFn: gh.fetchFn, now }), /didn’t accept that token/);
   assert.match(loadLink(s).error, /token/);
+  assert.equal(loadLink(s).stop, true);
+  // A working token clears it.
+  await refresh(s, { fetchFn: fakeGitHub().fetchFn, now, force: true });
+  assert.equal(loadLink(s).stop, false);
+  assert.equal(loadLink(s).error, '');
 });
 
 test('turning off deletes the gist', async () => {

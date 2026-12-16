@@ -17,7 +17,8 @@ const DESCRIPTION = 'All my dates (made by dhingyTools: one calendar for every t
 /** Where to make a token: the user gives it only Gists "Read and write". */
 export const TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new';
 
-/** { token, gistId, login, skip (tool ids left out), fp, lastSync, error } or null. */
+/** { token, gistId, login, skip (tool ids left out), fp, lastSync, error, stop } or null.
+ * stop: GitHub refused the token, so background updates wait until it's fixed. */
 export function loadLink(storage = globalThis.localStorage) {
   try {
     const raw = JSON.parse(storage?.getItem(LINK_KEY) || 'null');
@@ -25,7 +26,7 @@ export function loadLink(storage = globalThis.localStorage) {
       return {
         token: raw.token, gistId: raw.gistId || '', login: raw.login || '',
         skip: Array.isArray(raw.skip) ? raw.skip.filter(s => typeof s === 'string') : [],
-        fp: raw.fp || '', lastSync: raw.lastSync || '', error: raw.error || '',
+        fp: raw.fp || '', lastSync: raw.lastSync || '', error: raw.error || '', stop: !!raw.stop,
       };
     }
   } catch { /* unreadable: off */ }
@@ -63,14 +64,19 @@ export function fingerprint(ics) {
   return (h >>> 0).toString(16).padStart(8, '0') + ':' + text.length;
 }
 
-function explain(status, body) {
-  if (status === 401) return 'GitHub didn’t accept that token. It may have expired or been deleted: make a new one and turn the link on again.';
-  if (status === 403 && /rate limit/i.test(body?.message || '')) return 'GitHub is limiting how often this token can be used. The link will be updated again later.';
-  if (status === 403 || status === 404) {
-    if (/scope|permission|Resource not accessible/i.test(body?.message || '')) return 'That token can’t write gists. Make one with Gists set to “Read and write” (or a classic token with the “gist” box ticked).';
+// An Error with a readable message. stop is true only when the token itself
+// was refused (it won't start working by itself); a rate limit or a passing
+// error is tried again later.
+function failure(status, body) {
+  const msg = body?.message || '';
+  const err = text => Object.assign(new Error(text), { status });
+  if (status === 429 || (status === 403 && /rate limit/i.test(msg))) return err('GitHub is asking for a short pause. The link will be updated again in a few minutes.');
+  if (status === 401) return Object.assign(err('GitHub didn’t accept that token. It may have expired or been deleted: make a new one and turn the link on again.'), { stop: true });
+  if ((status === 403 || status === 404) && /scope|permission|Resource not accessible/i.test(msg)) {
+    return Object.assign(err('That token can’t write gists. Make one with Gists set to “Read and write” (or a classic token with the “gist” box ticked).'), { stop: true });
   }
-  if (status === 422) return 'GitHub couldn’t save the calendar file. Try again in a minute.';
-  return `GitHub answered with an error (${status}). Try again in a minute.`;
+  if (status === 422) return err('GitHub couldn’t save the calendar file. Try again in a minute.');
+  return err(`GitHub answered with an error (${status}). Try again in a minute.`);
 }
 
 async function call(fetchFn, token, method, path, body) {
@@ -94,7 +100,7 @@ async function call(fetchFn, token, method, path, body) {
 export async function findGist(token, { fetchFn = globalThis.fetch } = {}) {
   for (let page = 1; page <= 10; page++) {
     const r = await call(fetchFn, token, 'GET', `/gists?per_page=100&page=${page}`);
-    if (!r.ok) throw new Error(explain(r.status, r.data));
+    if (!r.ok) throw failure(r.status, r.data);
     const list = Array.isArray(r.data) ? r.data : [];
     const hit = list.find(g => g?.files && Object.prototype.hasOwnProperty.call(g.files, FILE));
     if (hit) return { id: hit.id, login: hit.owner?.login || '' };
@@ -103,7 +109,12 @@ export async function findGist(token, { fetchFn = globalThis.fetch } = {}) {
   return null;
 }
 
-/** Writes the file to the gist, finding or making the gist first. Returns the updated link record. */
+/**
+ * Writes the file to the gist, finding or making the gist first. Returns the
+ * updated link record. When this device already had a gist and it's gone, the
+ * link was turned off (on any device): throws an error with gone = true
+ * rather than making a new gist, so turning off reaches every device.
+ */
 export async function publish(link, ics, { fetchFn = globalThis.fetch, now = new Date() } = {}) {
   let cur = { ...link };
   if (!cur.gistId) {
@@ -111,14 +122,17 @@ export async function publish(link, ics, { fetchFn = globalThis.fetch, now = new
     if (found) cur = { ...cur, gistId: found.id, login: found.login || cur.login };
   }
   const files = { [FILE]: { content: ics } };
-  const done = r => ({ ...cur, gistId: r.data?.id || cur.gistId, login: r.data?.owner?.login || cur.login, fp: fingerprint(ics), lastSync: now.toISOString(), error: '' });
+  const done = r => ({ ...cur, gistId: r.data?.id || cur.gistId, login: r.data?.owner?.login || cur.login, fp: fingerprint(ics), lastSync: now.toISOString(), error: '', stop: false });
   if (cur.gistId) {
     const r = await call(fetchFn, cur.token, 'PATCH', `/gists/${encodeURIComponent(cur.gistId)}`, { files });
     if (r.ok) return done(r);
-    if (r.status !== 404) throw new Error(explain(r.status, r.data));
+    if (r.status === 404 && !/scope|permission|Resource not accessible/i.test(r.data?.message || '')) {
+      throw Object.assign(new Error('The calendar link was turned off, so it’s off on this device too.'), { gone: true });
+    }
+    throw failure(r.status, r.data);
   }
   const r = await call(fetchFn, cur.token, 'POST', '/gists', { description: DESCRIPTION, public: false, files });
-  if (!r.ok || !r.data?.id) throw new Error(explain(r.status, r.data));
+  if (!r.ok || !r.data?.id) throw failure(r.status, r.data);
   return done(r);
 }
 
@@ -126,20 +140,29 @@ export async function publish(link, ics, { fetchFn = globalThis.fetch, now = new
 export async function unpublish(link, { fetchFn = globalThis.fetch } = {}) {
   if (!link?.gistId) return;
   const r = await call(fetchFn, link.token, 'DELETE', `/gists/${encodeURIComponent(link.gistId)}`);
-  if (!r.ok && r.status !== 404) throw new Error(explain(r.status, r.data));
+  if (!r.ok && r.status !== 404) throw failure(r.status, r.data);
 }
 
 /**
  * Builds the combined file from this browser's data and writes it to the gist
  * when its dates changed since the last write (or always, with force).
- * Returns { action: 'off' | 'same' | 'updated', link }. Saves any error on the
- * link record and throws it.
+ * ready() runs only when a write is due: it brings in newer data from other
+ * devices first (sync), and returns false when this device's data can't be
+ * trusted to be the newest yet, so nothing is written.
+ * Returns { action: 'off' | 'same' | 'waiting' | 'updated', link }. When the
+ * gist was deleted (turned off elsewhere) the link is switched off here and
+ * the action is 'off'. Saves any other error on the link record and throws it.
  */
-export async function refresh(storage = globalThis.localStorage, { force = false, fetchFn = globalThis.fetch, now = new Date() } = {}) {
-  const link = loadLink(storage);
+export async function refresh(storage = globalThis.localStorage, { force = false, ready = async () => true, fetchFn = globalThis.fetch, now = new Date() } = {}) {
+  let link = loadLink(storage);
   if (!link) return { action: 'off', link: null };
-  const ics = combinedICS(calendarSources(storage, now), chosenIds(link));
+  let ics = combinedICS(calendarSources(storage, now), chosenIds(link));
   if (!force && link.gistId && link.fp === fingerprint(ics) && !link.error) return { action: 'same', link };
+  if (!(await ready())) return { action: 'waiting', link };
+  // Sync may have brought in newer data or settings: build the file again.
+  link = loadLink(storage);
+  if (!link) return { action: 'off', link: null };
+  ics = combinedICS(calendarSources(storage, now), chosenIds(link));
   try {
     const next = await publish(link, ics, { fetchFn, now });
     const latest = loadLink(storage);
@@ -149,7 +172,9 @@ export async function refresh(storage = globalThis.localStorage, { force = false
     return { action: 'updated', link: saved };
   } catch (e) {
     const latest = loadLink(storage);
-    if (latest && latest.token === link.token) saveLink({ ...latest, error: e.message }, storage);
+    if (!latest || latest.token !== link.token) throw e;
+    if (e.gone) { saveLink(null, storage); return { action: 'off', link: null, message: e.message }; }
+    saveLink({ ...latest, error: e.message, stop: !!e.stop }, storage);
     throw e;
   }
 }
