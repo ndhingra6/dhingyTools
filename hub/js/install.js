@@ -154,3 +154,9 @@ async function showOfflineStatus(el) {
 try {
   if (localStorage.getItem('dt-cloud-sync')) import('./cloudsync-auto.js').then(m => m.start()).catch(() => {});
 } catch { /* storage blocked */ }
+
+// --- The combined calendar link ---------------------------------------------
+// Only when it's turned on in "One calendar for everything" (hub/js/calendar-auto.js).
+try {
+  if (localStorage.getItem('dt-calendar-link')) import('./calendar-auto.js').then(m => m.start()).catch(() => {});
+} catch { /* storage blocked */ }

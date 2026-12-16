@@ -90,7 +90,7 @@ export const APPS = [
  * "last backup" dates belong to each tool's own backup reminder.
  */
 export function isSecret(key) {
-  return key === 'gift-planner:anthropic-key' || key === 'dt-finnhub-key' || key === 'dt-cloud-sync' || key === 'home-maint:sync' || /:last-backup$/.test(key);
+  return key === 'gift-planner:anthropic-key' || key === 'dt-finnhub-key' || key === 'dt-cloud-sync' || key === 'dt-calendar-link' || key === 'home-maint:sync' || /:last-backup$/.test(key);
 }
 
 /** The tool a key belongs to, or null. */

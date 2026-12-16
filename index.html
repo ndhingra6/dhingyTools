@@ -701,6 +701,8 @@ body.has-bg .hint {
 .sy-steps { margin: 6px 0 10px; padding-left: 20px; }
 .sy-field { display: grid; gap: 4px; font-size: .9rem; font-weight: 500; margin: 8px 0; }
 .sy-field input { font: inherit; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: transparent; color: inherit; }
+#cl-on-panel .actions { flex-wrap: wrap; }
+#cl-url { font-size: .85rem; }
 .btn:disabled { opacity: .5; cursor: default; filter: none; }
 
 /* ---- Search ---- */
@@ -901,7 +903,7 @@ body.has-bg .widget { background: color-mix(in srgb, var(--surface) var(--tile-a
       <button class="tb" id="resize-btn" aria-pressed="false" title="Move tiles into groups, make them bigger or smaller, or change icon colors">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>Arrange tiles</button><button class="tb" id="bg-btn" title="Background photo slideshow">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>Background</button><button class="tb" id="bk-btn" title="Back up or restore every tool's data">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 17v3h16v-3"/></svg>Backup</button><button class="tb" id="cal-btn" title="All your tools' dates in one calendar file">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 17v3h16v-3"/></svg>Backup</button><button class="tb" id="cal-btn" title="All your tools' dates in one calendar, as a link that updates itself or a file">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Calendar</button>
     </div>
   </div>
@@ -1066,10 +1068,30 @@ body.has-bg .widget { background: color-mix(in srgb, var(--surface) var(--tile-a
       <h2 id="caldlg-title">One calendar for everything</h2>
       <button class="close" id="cal-close" aria-label="Close">✕</button>
     </div>
-    <p class="bk-lead">One calendar file with the dates from all your tools, with the same reminders and repeats each tool uses. Import it once into Google, Apple or Outlook Calendar. It's a copy: download a new one after big changes (importing it again updates events rather than doubling them).</p>
+    <p class="bk-lead">The dates from all your tools in one calendar, with the same reminders and repeats each tool uses.</p>
     <h3>What to include</h3>
     <ul class="bk-list" id="cal-list"></ul>
     <p class="bk-lead" id="cal-empty" hidden>Nothing to add yet. Use Gift Planner, Subscription Tracker, Home Maintenance, Vehicle Log or Expiry Tracker in this browser and their dates show up here.</p>
+    <h3>A link that updates itself</h3>
+    <div id="cl-off">
+      <p class="bk-lead">Subscribe once and your calendar app keeps up by itself: the calendar is kept in a secret gist in your own GitHub account and written again whenever your dates change on a device where this is on.</p>
+      <ol class="bk-lead sy-steps">
+        <li><a id="cl-token-link" target="_blank" rel="noopener">Make a fine-grained GitHub token</a>: give it an expiry date, and under Account permissions set only Gists to “Read and write”. Copy it. <button type="button" class="linkbtn" id="cl-reuse" hidden>Or use the GitHub token this browser already has</button></li>
+        <li>Paste it here. On your other devices, turn this on with a token from the same GitHub account and you get the same link.</li>
+      </ol>
+      <label class="sy-field">GitHub token <input type="password" id="cl-token" autocomplete="off" spellcheck="false" placeholder="github_pat_…"></label>
+      <div class="actions"><button class="btn primary" id="cl-on">Make the link</button></div>
+    </div>
+    <div id="cl-on-panel" hidden>
+      <p class="bk-lead" id="cl-state"></p>
+      <label class="sy-field">Calendar link <input type="text" id="cl-url" readonly spellcheck="false"></label>
+      <div class="actions"><button class="btn primary" id="cl-copy">Copy link</button><a class="btn" id="cl-apple" href="#">Add to Apple Calendar</a><a class="btn" id="cl-google" href="#" target="_blank" rel="noopener">Add to Google Calendar</a></div>
+      <p class="note">In Outlook, use Add calendar → Subscribe from web and paste the link. Calendar apps read the link again every few hours (Google can take up to a day). Secret gists aren't listed or searchable, but anyone with the link can see these dates, so share it only with people who should.</p>
+      <div class="actions"><button class="btn" id="cl-off-btn">Turn off</button><button class="btn" id="cl-now">Update now</button></div>
+    </div>
+    <p class="status" id="cl-status" role="status"></p>
+    <h3>Or download a file</h3>
+    <p class="bk-lead">A one-time copy to import. Download a new one after big changes (importing it again updates events rather than doubling them).</p>
     <div class="actions"><button class="btn primary" id="cal-download">Download calendar file</button></div>
     <p class="status" id="cal-status" role="status"></p>
     <h3>Google Calendar</h3>
