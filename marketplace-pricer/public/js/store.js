@@ -3,6 +3,7 @@
 // so it is unit-tested with an in-memory storage.
 import { CURRENCIES } from './money.js';
 import { CONDITIONS, CATEGORIES, PLACES } from './pricing.js';
+import { GARAGE, STICKER_SIZES, parseQuickList } from './garage.js';
 
 export const STORAGE_KEY = 'mkt-pricer:v1';
 export const STATUSES = { listed: 'For sale', pending: 'Pending', sold: 'Sold' };
@@ -36,6 +37,8 @@ export function defaultSettings() {
     pageTitle: 'Things for sale',
     pageNote: 'Message me to ask about anything or to arrange pickup.',
     pageShowSold: false,
+    stickerSize: 'medium',
+    stickerNote: GARAGE,
   };
 }
 
@@ -48,6 +51,8 @@ export function normalizeSettings(raw) {
     pageTitle: typeof raw?.pageTitle === 'string' ? str(raw.pageTitle, 80) : d.pageTitle,
     pageNote: typeof raw?.pageNote === 'string' ? str(raw.pageNote, 400) : d.pageNote,
     pageShowSold: !!raw?.pageShowSold,
+    stickerSize: STICKER_SIZES[raw?.stickerSize] ? raw.stickerSize : d.stickerSize,
+    stickerNote: typeof raw?.stickerNote === 'string' ? str(raw.stickerNote, 30) : d.stickerNote,
   };
 }
 
@@ -75,6 +80,12 @@ export function normalizeItem(raw) {
     soldDate: status === 'sold' ? (isISO(raw?.soldDate) ? raw.soldDate : isoToday()) : null,
     fees: status === 'sold' ? (quantity(raw?.fees) ?? 0) : null,
     onPage: raw?.onPage !== false,
+    /** In the garage sale (gets a price sticker and shows in the sale-day tally). */
+    garage: !!raw?.garage,
+    /** Sticker number, so items with the same name can be told apart. */
+    /** A garage sale of something with no item of its own (a quick sale). */
+    quick: !!raw?.quick,
+    code: Number.isInteger(raw?.code) && raw.code > 0 && raw.code < 1e6 ? raw.code : null,
     photo: photo(raw?.photo),
     createdAt: str(raw?.createdAt, 40) || new Date().toISOString(),
   };
@@ -89,6 +100,8 @@ export function normalizeState(raw) {
   if (!raw || typeof raw !== 'object') return emptyState();
   const seen = new Set();
   const items = (Array.isArray(raw.items) ? raw.items : []).map(normalizeItem).filter(x => !seen.has(x.id) && seen.add(x.id));
+  const codes = new Set();
+  for (const it of items) if (it.code != null) { if (codes.has(it.code)) it.code = null; else codes.add(it.code); }
   return { version: 1, items, settings: normalizeSettings(raw.settings) };
 }
 
@@ -124,6 +137,11 @@ export function createStore(storage = globalThis.localStorage, { today = isoToda
     return result;
   }
   const find = id => state.items.find(i => i.id === id) || null;
+  /** Gives sticker numbers to garage sale items that have none, counting on from the highest. */
+  function number(s) {
+    let next = Math.max(0, ...s.items.map(i => i.code || 0)) + 1;
+    for (const it of s.items) if (it.garage && it.code == null && !it.quick) it.code = next++;
+  }
 
   return {
     get state() { return state; },
@@ -164,6 +182,50 @@ export function createStore(storage = globalThis.localStorage, { today = isoToda
     },
     restoreItem({ item, index }) {
       commit(s => { if (!s.items.some(x => x.id === item.id)) s.items.splice(Math.min(index, s.items.length), 0, item); });
+    },
+    // ---------- Garage sale ----------
+    /** Puts items in (or takes them out of) the garage sale. */
+    setGarage(ids, on) {
+      const set = new Set(ids);
+      commit(s => { for (const it of s.items) if (set.has(it.id)) it.garage = !!on; if (on) number(s); });
+    },
+    /** Adds many items from a quick list ("Lamp 5" per line). Returns how many. */
+    addGarageItems(text) {
+      const rows = parseQuickList(text);
+      if (!rows.length) return 0;
+      return commit(s => {
+        const added = rows.map(r => normalizeItem({ name: r.name, price: r.price, garage: true, where: GARAGE, onPage: false, listedDate: today() }));
+        s.items.unshift(...added);
+        number(s);
+        return added.length;
+      });
+    },
+    /**
+     * Sells an item at the garage sale for its sticker price (or what was agreed).
+     * Returns the item as it was, for undoGarage.
+     */
+    sellGarage(id, price) {
+      const it = find(id);
+      if (!it || it.status === 'sold') return null;
+      const before = { ...it, history: [...it.history] };
+      this.saveItem({ id, status: 'sold', soldPrice: price ?? it.price, soldDate: today(), fees: 0, where: GARAGE });
+      return before;
+    },
+    /** Records a sale of something with no item, like a box of odds and ends. Returns it, for undoGarage. */
+    quickSale(amount, note = '') {
+      const price = quantity(amount);
+      if (!(price > 0)) return null;
+      return commit(s => {
+        const it = normalizeItem({ name: str(note, 80) || 'Garage sale item', price, status: 'sold', soldPrice: price, soldDate: today(), fees: 0, where: GARAGE, garage: true, quick: true, onPage: false, listedDate: today() });
+        s.items.unshift(it);
+        return { quick: it.id };
+      });
+    },
+    /** Undoes sellGarage (puts the item back as it was) or quickSale (removes it). */
+    undoGarage(before) {
+      if (!before) return;
+      if (before.quick) { this.removeItem(before.quick); return; }
+      commit(s => { const i = s.items.findIndex(x => x.id === before.id); if (i >= 0) s.items[i] = normalizeItem(before); });
     },
     addExamples() {
       return commit(s => { const ex = exampleItems(today()); s.items.push(...ex); return ex.length; });

@@ -10,6 +10,7 @@ Price the things you're selling, mark them sold, and see what you've made. It's 
 - **Price-drop nudges:** a listing with no price change for 14 days (you can change this) gets a "Drop to $X?" button, which never goes under your lowest price. Price drops show as "Was $X" on the item.
 - **Listing text:** copy a ready-made title, price, condition and description to paste into a marketplace.
 - **Sale page:** a "for sale" page to send to friends, as a link or a downloadable page with photos (more below).
+- **Garage sale:** a Garage sale tab for selling in person. *Before the sale*: type many things at once (one per line, like "Lamp 5"), tick which items are in the sale, and print price stickers on Avery label sheets (small 5167, medium 5160 or large 5163), with plain $1/$5 stickers too and a way to start part way down a used sheet. Each item gets a sticker number so two lamps can be told apart. *Sale day*: tap each thing as it sells (or enter what you agreed), add sales of things with no sticker, undo mistakes, and see the day's total. Garage sales count in Sold & earnings like any other sale.
 - **Exports:** a JSON backup you can restore, and a spreadsheet (CSV) of every item.
 - **Looks:** four colour schemes, light and dark modes, and layouts for phones and desktops.
 
@@ -56,5 +57,6 @@ Layout:
 - `public/js/salepage.js`: the sale page's HTML, shared by `share.html` and the download
 - `public/js/files.js`: the spreadsheet (CSV) export; `photo.js`: shrinking photos
 - `public/js/money.js`, `ui.js`, `icons.js`: shared with the 3DP Cost Calculator and Budget Sleuth
+- `public/js/garage.js`: garage sale stickers, the quick list and the day's tally; `garage-view.js`: its page
 - `public/js/views.js`, `forms.js`: pages and dialogs
 - `public/js/app.js`: routing and the page shell
