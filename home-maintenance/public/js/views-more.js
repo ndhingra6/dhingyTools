@@ -4,6 +4,7 @@ import { h, icon, button, plural, downloadFile, toast } from './ui.js';
 import { GROUPS, FEATURES, featureOf } from './catalog.js';
 import { MONTHS, daysBetween, describeEvery, describeMinutes, shortDate, occurrences, addDays, addMonths, describeDue } from './schedule.js';
 import { spending, appliancesFor, costLog } from './store.js';
+import { projectCostLog } from './projects.js';
 import { applianceDialog, taskDialog } from './forms.js';
 import { costCSV } from './files.js';
 import { sellLink } from '../../../marketplace-pricer/public/js/prefill.js';
@@ -92,7 +93,7 @@ export function spendingCard() {
   const sp = spending(s, year);
   const last = sp.byYear[String(year - 1)] || 0;
   const groups = Object.entries(sp.byGroup).sort((a, b) => b[1] - a[1]).slice(0, 4);
-  const any = costLog(s).length > 0;
+  const any = costLog(s).length > 0 || projectCostLog(s).length > 0;
   return h('section', { class: 'card' },
     h('div', { class: 'card-head' }, h('h2', null, icon('wallet'), 'Spent on upkeep')),
     any ? [

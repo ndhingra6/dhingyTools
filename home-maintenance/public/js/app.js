@@ -2,13 +2,14 @@
 import { store } from './ctx.js';
 import * as V from './views.js';
 import * as M from './views-more.js';
+import * as P from './views-projects.js';
 import { startAutoSync } from './autosync.js';
 import { settingsDialog, taskDialog, exportDialog } from './forms.js';
 import { h, toast, downloadFile } from './ui.js';
 import { todayISO } from './schedule.js';
 
 const view = document.getElementById('view');
-const TITLES = { upcoming: 'Up next', calendar: 'Calendar', tasks: 'All tasks', appliances: 'Appliances', home: 'My home', print: 'Printable checklist' };
+const TITLES = { upcoming: 'Up next', calendar: 'Calendar', tasks: 'All tasks', appliances: 'Appliances', projects: 'Projects', project: 'Project', home: 'My home', print: 'Printable checklist' };
 
 function route() {
   const [name, arg] = location.hash.replace(/^#\/?/, '').split(/[/?]/);
@@ -21,6 +22,8 @@ function build({ name, arg }) {
     case 'tasks': return V.tasks();
     case 'home': return V.home();
     case 'appliances': return M.appliances();
+    case 'projects': return P.projects();
+    case 'project': return P.project(arg);
     case 'print': return M.printView(arg);
     default: return V.upcoming();
   }
@@ -50,7 +53,7 @@ function render() {
   view.replaceChildren(node);
 
   for (const a of document.querySelectorAll('.tabs a')) {
-    if (a.dataset.tab === (r.name === 'print' ? 'upcoming' : r.name)) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    if (a.dataset.tab === (r.name === 'print' ? 'upcoming' : r.name === 'project' ? 'projects' : r.name)) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
   if (key) {
     const el = view.querySelector(`[data-key="${CSS.escape(key)}"]`);
