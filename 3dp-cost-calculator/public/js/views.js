@@ -18,9 +18,9 @@ const MARKET_URL = '../../marketplace-pricer/public/';
 const VEHICLE_URL = '../../vehicle-log/public/';
 
 /** A print as a car part in Vehicle Log's mods list: one piece, at what it cost to print. */
-export function carPartDetails(p, k) {
+export function carPartDetails(p, k, currency = '') {
   const mats = [...new Set(p.snapshot.filaments.map(f => f.material))].join(' and ');
-  return { name: p.name, kind: 'printed', cost: k.perPiece > 0 ? k.perPiece : null, note: `3D printed${mats ? ` in ${mats}` : ''}.` };
+  return { name: p.name, kind: 'printed', cost: k.perPiece > 0 ? k.perPiece : null, currency, note: `3D printed${mats ? ` in ${mats}` : ''}.` };
 }
 
 /** The details a print starts with in Marketplace Pricer: one piece, never below its cost. */
@@ -305,7 +305,7 @@ function printRow(p, k) {
       h('button', { type: 'button', class: 'icon-btn sm', title: 'Open in the calculator', 'aria-label': `Open ${p.name}`, onclick: () => open(false) }, icon('edit')),
       h('button', { type: 'button', class: 'icon-btn sm', title: 'Customer quote', 'aria-label': `Quote for ${p.name}`, onclick: () => makeQuote([lineFromJob(jobOfPrint(p))]) }, icon('file')),
       h('a', { class: 'icon-btn sm', href: sellLink(MARKET_URL, sellDetails(p, k)), target: '_blank', rel: 'noopener', title: 'Sell it: add it to Marketplace Pricer', 'aria-label': `Sell ${p.name} in Marketplace Pricer` }, icon('tag')),
-      h('a', { class: 'icon-btn sm', href: modLink(VEHICLE_URL, carPartDetails(p, k)), target: '_blank', rel: 'noopener', title: 'Car part: add it to a car’s mods in Vehicle Log', 'aria-label': `Add ${p.name} to a car in Vehicle Log` }, icon('car')),
+      h('a', { class: 'icon-btn sm', href: modLink(VEHICLE_URL, carPartDetails(p, k, S().currency)), target: '_blank', rel: 'noopener', title: 'Car part: add it to a car’s mods in Vehicle Log', 'aria-label': `Add ${p.name} to a car in Vehicle Log` }, icon('car')),
       h('button', { type: 'button', class: 'icon-btn sm', title: 'Copy into the calculator as a new print', 'aria-label': `Copy ${p.name}`, onclick: () => open(true) }, icon('copy')),
       h('button', { type: 'button', class: 'icon-btn sm', title: 'Delete', 'aria-label': `Delete ${p.name}`, onclick: () => {
         const undo = store.removePrint(p.id);

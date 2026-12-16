@@ -61,19 +61,39 @@ function render() {
   if (store.saveError) toast('Couldn’t save: this browser’s storage is full or blocked. Download a backup from Settings.');
 }
 
+// A part sent from another tool before any vehicle exists waits here (this
+// tab only, so it never goes into backups or sync) until one is added.
+const PENDING = 'vehicle-log:pending-mod';
+const hasCar = () => store.state.vehicles.some(v => !v.archived);
+function pendingMod() {
+  try { return JSON.parse(sessionStorage.getItem(PENDING) || 'null'); } catch { return null; }
+}
+
 /** A link from another tool (#/add-mod?...) opens the Add a mod dialog over the overview. */
 function openPrefill() {
   const prefill = readModPrefill(location.hash);
   if (!prefill) return false;
   history.replaceState(null, '', '#/');
   render();
-  modDialog(null, null, prefill);
+  if (hasCar()) modDialog(null, null, prefill);
+  else {
+    try { sessionStorage.setItem(PENDING, JSON.stringify(prefill)); } catch { /* storage blocked: the toast still explains */ }
+    toast(`Add a vehicle first. “${prefill.name}” will be ready to add to it.`);
+  }
   return true;
+}
+
+/** Once a vehicle exists, offers the part that was waiting for one. */
+function offerPending() {
+  const prefill = pendingMod();
+  if (!prefill || !hasCar()) return;
+  sessionStorage.removeItem(PENDING);
+  setTimeout(() => modDialog(null, null, prefill)); // after the vehicle dialog closes
 }
 
 addEventListener('hashchange', () => { if (!openPrefill()) render(); });
 document.addEventListener('vl-render', render);
-store.subscribe(() => render());
+store.subscribe(() => { render(); offerPending(); });
 
 document.getElementById('settings-btn').addEventListener('click', () => settingsDialog());
 document.getElementById('add-btn').addEventListener('click', () => vehicleDialog());
@@ -84,4 +104,5 @@ document.getElementById('backup-btn').addEventListener('click', () => {
 });
 
 if (!openPrefill()) render();
+offerPending();
 document.documentElement.classList.add('ready');

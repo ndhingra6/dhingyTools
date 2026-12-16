@@ -40,12 +40,14 @@ test('Vehicle Log: mods and parts with a cost become spending', () => {
   const withMods = { ...cars, vehicles: [{ ...cars.vehicles[0], mods: [
     { id: 'm1', name: 'Fog lights', kind: 'lights', date: '2026-12-05', cost: 89 },
     { id: 'm2', name: 'Printed clip', kind: 'printed', date: '2026-12-06', cost: 0 },
+    { id: 'm3', name: 'Printed mount', kind: 'printed', date: '2026-12-06', cost: 4.2 },
   ] }] };
   const data = readSource(src, memory({ 'vehicle-log:v1': withMods }));
   const w = wanted(src, data, on(), TODAY);
   const m1 = w.find(x => x.id === 'm1');
   assert.deepEqual([m1.amount, m1.note], [89, 'Civic: Fog lights']);
   assert.equal(w.some(x => x.id === 'm2'), false); // nothing spent
+  assert.equal(w.some(x => x.id === 'm3'), false); // printed: the filament was already spending
 });
 
 test('Home Maintenance: job costs, including two on the same day', () => {

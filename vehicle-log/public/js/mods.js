@@ -8,7 +8,7 @@
 
 export const MOD_KINDS = { part: 'Part', lights: 'Lights', tint: 'Tint', printed: '3D printed', accessory: 'Accessory', other: 'Other' };
 
-const FIELDS = ['name', 'kind', 'cost', 'where', 'note'];
+const FIELDS = ['name', 'kind', 'cost', 'currency', 'where', 'note'];
 
 /** The link that opens Vehicle Log (at `base`) with a new mod's details filled in. */
 export function modLink(base, item) {
@@ -31,6 +31,8 @@ export function readModPrefill(hash) {
     name: (q.get('name') || '').trim().slice(0, 80),
     kind: MOD_KINDS[q.get('kind')] ? q.get('kind') : 'part',
     cost: q.get('cost') && Number.isFinite(cost) && cost >= 0 && cost < 1e9 ? Math.round(cost * 100) / 100 : null,
+    // The currency the cost is in, so a mismatch with Vehicle Log's can be flagged.
+    currency: /^[A-Z]{3}$/.test(q.get('currency') || '') ? q.get('currency') : '',
     where: (q.get('where') || '').trim().slice(0, 60),
     note: (q.get('note') || '').trim().slice(0, 300),
   };
@@ -44,4 +46,12 @@ export function modSummary(mods) {
   const kinds = {};
   for (const m of list) kinds[m.kind] = (kinds[m.kind] || 0) + 1;
   return { list, total, kinds };
+}
+
+/** An existing mod that looks like the same one (same name, kind and cost), so a link pressed twice doesn't add it twice. */
+export function findDuplicate(mods, item) {
+  const name = (item?.name || '').trim().toLowerCase();
+  if (!name) return null;
+  const cost = item.cost || 0;
+  return (mods || []).find(m => m.name.trim().toLowerCase() === name && m.kind === (item.kind || 'part') && Math.abs((m.cost || 0) - cost) < 0.005) || null;
 }

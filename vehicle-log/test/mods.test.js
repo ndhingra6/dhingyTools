@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createStore, normalizeState, normalizeMod } from '../public/js/store.js';
 import { mergeStates } from '../public/js/sync.js';
-import { modLink, readModPrefill, modSummary } from '../public/js/mods.js';
+import { modLink, readModPrefill, modSummary, findDuplicate } from '../public/js/mods.js';
 
 function memory() {
   const m = new Map();
@@ -44,10 +44,11 @@ test('mods travel with sync: the newer copy of the vehicle wins', () => {
 });
 
 test('a link from another tool fills in a new mod', () => {
-  const link = modLink('../../vehicle-log/public/', { name: 'Cup holder', kind: 'printed', cost: 2.456, note: '3D printed in PETG.' });
-  assert.equal(link, '../../vehicle-log/public/#/add-mod?name=Cup+holder&kind=printed&cost=2.46&note=3D+printed+in+PETG.');
+  const link = modLink('../../vehicle-log/public/', { name: 'Cup holder', kind: 'printed', cost: 2.456, currency: 'EUR', note: '3D printed in PETG.' });
+  assert.equal(link, '../../vehicle-log/public/#/add-mod?name=Cup+holder&kind=printed&cost=2.46&currency=EUR&note=3D+printed+in+PETG.');
   const p = readModPrefill(link.slice(link.indexOf('#')));
-  assert.deepEqual(p, { name: 'Cup holder', kind: 'printed', cost: 2.46, where: '', note: '3D printed in PETG.' });
+  assert.deepEqual(p, { name: 'Cup holder', kind: 'printed', cost: 2.46, currency: 'EUR', where: '', note: '3D printed in PETG.' });
+  assert.equal(readModPrefill('#/add-mod?name=X&currency=euros').currency, '');
   assert.equal(readModPrefill('#/add-mod?kind=tint'), null); // no name
   assert.equal(readModPrefill('#/car/abc'), null);
   assert.equal(readModPrefill('#/add-mod?name=X&kind=bogus&cost=-3').kind, 'part');
@@ -63,4 +64,12 @@ test('the summary lists newest first and totals the costs', () => {
   assert.deepEqual(list.map(m => m.name), ['B', 'A', 'C']);
   assert.equal(total, 202.4);
   assert.deepEqual(kinds, { tint: 1, printed: 2 });
+});
+
+test('the same part sent twice is spotted', () => {
+  const mods = [{ name: 'Cup holder', kind: 'printed', cost: 2.46, date: '2026-12-01' }];
+  assert.ok(findDuplicate(mods, { name: ' cup HOLDER', kind: 'printed', cost: 2.46 }));
+  assert.equal(findDuplicate(mods, { name: 'Cup holder', kind: 'printed', cost: 3 }), null);
+  assert.equal(findDuplicate(mods, { name: 'Cup holder', kind: 'part', cost: 2.46 }), null);
+  assert.equal(findDuplicate([], { name: 'Cup holder' }), null);
 });
