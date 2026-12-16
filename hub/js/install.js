@@ -148,3 +148,9 @@ async function showOfflineStatus(el) {
     ? 'Every tool is already saved on this device for offline use.'
     : 'Saving the tools on this device for offline use. Keep this page open for a moment.';
 }
+
+// --- Sync between devices ---------------------------------------------------
+// Only when it's turned on in Backup (hub/js/cloudsync-auto.js).
+try {
+  if (localStorage.getItem('dt-cloud-sync')) import('./cloudsync-auto.js').then(m => m.start()).catch(() => {});
+} catch { /* storage blocked */ }

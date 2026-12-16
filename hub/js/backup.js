@@ -85,11 +85,12 @@ export const APPS = [
 
 /**
  * Keys that are never backed up or overwritten: the Anthropic API key, the
- * stock widget's Finnhub key and the GitHub token for the self-updating calendar stay in this browser, and
+ * stock widget's Finnhub key, the GitHub token for the self-updating calendar and the sync
+ * settings (GitHub token and passphrase) stay in this browser, and
  * "last backup" dates belong to each tool's own backup reminder.
  */
 export function isSecret(key) {
-  return key === 'gift-planner:anthropic-key' || key === 'dt-finnhub-key' || key === 'home-maint:sync' || /:last-backup$/.test(key);
+  return key === 'gift-planner:anthropic-key' || key === 'dt-finnhub-key' || key === 'dt-cloud-sync' || key === 'home-maint:sync' || /:last-backup$/.test(key);
 }
 
 /** The tool a key belongs to, or null. */
