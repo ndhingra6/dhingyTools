@@ -17,7 +17,7 @@ import { runningLow, qtyText, emojiFor } from '../../pantry/public/js/stock.js';
 import { normalizeState as normalizeGifts } from '../../gift-planner/public/js/store.js';
 import { shoppingList } from '../../gift-planner/public/js/lists.js';
 import { region } from '../../gift-planner/public/js/shop.js';
-import { normalizeState as normalizeHome, appliancesFor } from '../../home-maintenance/public/js/store.js';
+import { normalizeState as normalizeHome, appliancesFor, createStore as homeStore } from '../../home-maintenance/public/js/store.js';
 import { projectShopping } from '../../home-maintenance/public/js/projects.js';
 import { money } from '../../subscription-tracker/public/js/money.js';
 import { normalizeState as normalizeParties } from '../../party-planner/public/js/store.js';
@@ -168,11 +168,13 @@ function home(storage, today) {
   }
   const items = [...parts.values()].map(p => ({ key: p.key, name: p.name, amount: '', note: p.uses.join('; '), done: false }));
   // Parts still to buy for one-off projects (a ceiling fan, a wall patch).
-  const projects = projectShopping(s).map(({ project: pr, parts: list }) => ({
+  // Ticking one here marks it bought in the project (tickProjectPart), so its cost is recorded there.
+  const projects = projectShopping(s, today).map(({ project: pr, parts: list }) => ({
     title: `🛠️ ${pr.title}${pr.target ? `, by ${shortDate(pr.target)}` : ''}`,
     items: list.map(x => ({
       key: `home:proj:${pr.id}:${x.id}`, name: x.name, amount: x.qty > 1 ? `× ${x.qty}` : '',
-      note: [x.store, x.price != null ? `${money(x.price, s.settings.currency)} each` : ''].filter(Boolean).join(' · '), done: false,
+      note: [x.store, x.price != null ? `${money(x.price, s.settings.currency)} each` : ''].filter(Boolean).join(' · '), done: x.bought,
+      suggest: x.store, project: true,
     })),
   }));
   const groups = [...(items.length ? [{ title: '🔧 Filters and parts', items }] : []), ...projects];
@@ -203,13 +205,28 @@ function parties(storage, today) {
  * Every section of the list: [{ id, name, url, groups: [{ title, items }], note }].
  * Items: { key, name, amount, note, checked }. Tools never used here are left out.
  */
+/**
+ * Ticks a Home Maintenance project part ("home:proj:<project>:<part>") bought
+ * or not bought in the project itself, so its cost is recorded there (and in
+ * Budget Sleuth). Returns false for any other item.
+ */
+export function tickProjectPart(key, on, storage = globalThis.localStorage, today = todayISO()) {
+  const m = /^home:proj:([^:]+):([^:]+)$/.exec(key);
+  if (!m) return false;
+  const store = homeStore(storage);
+  if (!store.project(m[1])?.parts.some(x => x.id === m[2])) return false;
+  store.setPartBought(m[1], m[2], on, today);
+  return true;
+}
+
 export function shoppingSections(storage = globalThis.localStorage, today = todayISO()) {
   const mine = loadMine(storage);
   const out = [];
   const add = (id, name, url, part) => {
     if (!part) return;
     for (const g of part.groups) for (const it of g.items) {
-      it.checked = it.done || !!mine.checked[it.key];
+      // A project part's tick lives in Home Maintenance (bought or not), not here.
+      it.checked = it.done || (!it.project && !!mine.checked[it.key]);
       it.store = storeFor(mine, it.name, it.suggest);
       delete it.suggest;
     }

@@ -69,7 +69,8 @@ export function normalizeProject(p, today = todayISO()) {
       price: money(x?.price),
       store: str(x?.store, 60),
       bought,
-      boughtOn: bought && isISO(x?.boughtOn) ? x.boughtOn : '',
+      // Kept when you untick a part, so ticking it again keeps the day you first bought it.
+      boughtOn: isISO(x?.boughtOn) ? x.boughtOn : '',
     };
   });
   const costs = (Array.isArray(p?.costs) ? p.costs.slice(0, 200) : [])
@@ -142,11 +143,15 @@ export function projectCostLog(state) {
   return out.sort((a, b) => b.date.localeCompare(a.date));
 }
 
-/** Parts still to buy for open projects that send them to the Shopping List: [{ project, parts }]. */
-export function projectShopping(state) {
+/**
+ * Parts still to buy for open projects that send them to the Shopping List:
+ * [{ project, parts }]. With today, parts ticked bought today stay on too (so
+ * the list shows them ticked and you can untick one).
+ */
+export function projectShopping(state, today = null) {
   return (state.projects || [])
     .filter(p => p.status !== 'done' && p.toShopping)
-    .map(p => ({ project: p, parts: p.parts.filter(x => !x.bought) }))
+    .map(p => ({ project: p, parts: p.parts.filter(x => !x.bought || (today && x.boughtOn === today)) }))
     .filter(g => g.parts.length)
     .sort((a, b) => (a.project.target || '9999').localeCompare(b.project.target || '9999') || a.project.title.localeCompare(b.project.title));
 }

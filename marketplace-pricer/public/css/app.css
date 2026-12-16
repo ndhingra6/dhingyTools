@@ -375,6 +375,8 @@ details.more[open] summary { margin-bottom: 8px; }
   .brand-text small { display: none; }
   .tabs { grid-column: 1 / -1; grid-row: 2; justify-content: stretch; }
   .tabs a { flex: 1; text-align: center; padding: 7px 6px; font-size: .9rem; }
+  .tabs { overflow-x: auto; scrollbar-width: none; }
+  .tabs a { flex: 1 0 auto; padding: 7px 8px; font-size: .86rem; }
   main { padding: 18px 14px 48px; }
   .grid2 { grid-template-columns: minmax(0, 1fr); }
   .stats { grid-template-columns: 1fr 1fr; }
@@ -399,3 +401,36 @@ details.more[open] summary { margin-bottom: 8px; }
 }
 .label { font-size: .74rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .07em; }
 .welcome h1 { font-size: 1.6rem; }
+
+/* ---------- Garage sale ---------- */
+.tally { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.tally li { display: flex; align-items: stretch; gap: 4px; }
+.tally-btn { flex: 1; display: grid; gap: 2px; text-align: left; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); cursor: pointer; min-height: 72px; }
+.tally-btn:hover { border-color: var(--accent); }
+.tally-btn:active { background: var(--accent-soft); }
+.tally-price { font-size: 1.35rem; font-weight: 750; color: var(--accent); }
+.tally-name { font-weight: 600; overflow-wrap: anywhere; }
+.quick-sale { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+.quick-form { display: inline-flex; gap: 6px; }
+.quick-amt { width: 6em; }
+.sold-today { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+#print-area { display: none; }
+@media print {
+  @page { size: letter; margin: 0; }
+  body > *:not(#print-area) { display: none !important; }
+  #print-area { display: block; color: #000; background: #fff; }
+  .sheet { width: 8.5in; height: 11in; box-sizing: border-box; padding: var(--top) 0 0 var(--left); display: grid; grid-template-columns: repeat(var(--cols), var(--w)); grid-auto-rows: var(--h); column-gap: var(--gap); align-content: start; page-break-after: always; break-after: page; }
+  .sheet:last-child { page-break-after: auto; break-after: auto; }
+  .sticker { box-sizing: border-box; overflow: hidden; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 0.04in 0.08in; font-family: var(--font); line-height: 1.1; }
+  .st-price { font-weight: 800; font-size: 20pt; }
+  .st-name { font-size: 9pt; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .st-foot { font-size: 6.5pt; color: #444; }
+  .size-small .sticker { flex-direction: row; gap: 0.06in; }
+  .size-small .st-price { font-size: 13pt; }
+  .size-small .st-name { font-size: 7pt; }
+  .size-small .st-foot { display: none; }
+  .size-large .st-price { font-size: 40pt; }
+  .size-large .st-name { font-size: 14pt; white-space: normal; }
+  .size-large .st-foot { font-size: 9pt; }
+}
+.quick-preview { margin: 8px 0; max-height: 220px; overflow: auto; }
