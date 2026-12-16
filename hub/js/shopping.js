@@ -18,6 +18,7 @@ import { normalizeState as normalizeGifts } from '../../gift-planner/public/js/s
 import { shoppingList } from '../../gift-planner/public/js/lists.js';
 import { region } from '../../gift-planner/public/js/shop.js';
 import { normalizeState as normalizeHome, appliancesFor } from '../../home-maintenance/public/js/store.js';
+import { projectShopping } from '../../home-maintenance/public/js/projects.js';
 import { money } from '../../subscription-tracker/public/js/money.js';
 import { normalizeState as normalizeParties } from '../../party-planner/public/js/store.js';
 import { shoppingItems as partyShopping, amountText as partyAmount } from '../../party-planner/public/js/plan.js';
@@ -166,9 +167,18 @@ function home(storage, today) {
     }
   }
   const items = [...parts.values()].map(p => ({ key: p.key, name: p.name, amount: '', note: p.uses.join('; '), done: false }));
+  // Parts still to buy for one-off projects (a ceiling fan, a wall patch).
+  const projects = projectShopping(s).map(({ project: pr, parts: list }) => ({
+    title: `🛠️ ${pr.title}${pr.target ? `, by ${shortDate(pr.target)}` : ''}`,
+    items: list.map(x => ({
+      key: `home:proj:${pr.id}:${x.id}`, name: x.name, amount: x.qty > 1 ? `× ${x.qty}` : '',
+      note: [x.store, x.price != null ? `${money(x.price, s.settings.currency)} each` : ''].filter(Boolean).join(' · '), done: false,
+    })),
+  }));
+  const groups = [...(items.length ? [{ title: '🔧 Filters and parts', items }] : []), ...projects];
   return {
-    groups: items.length ? [{ title: '🔧 Filters and parts', items }] : [],
-    note: items.length ? '' : `No filters or parts needed for jobs in the next ${HOME_DAYS} days. Add filter sizes to your appliances to see them here.`,
+    groups,
+    note: groups.length ? '' : `No filters or parts needed for jobs in the next ${HOME_DAYS} days. Add filter sizes to your appliances, or parts to a project, to see them here.`,
   };
 }
 

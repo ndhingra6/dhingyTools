@@ -6,6 +6,7 @@ import { MONTHS, DAYS, daysBetween, describeEvery, describeDue, describeMinutes,
 import { lastDone } from './store.js';
 import { taskDialog, exportDialog, doneNow, skipNow } from './forms.js';
 import { spendingCard, warrantyCard } from './views-more.js';
+import { projectsCard } from './views-projects.js';
 
 const emojiOf = t => (t.feature ? featureOf(t.feature)?.emoji : null) || GROUPS[t.group]?.emoji || '📝';
 
@@ -107,6 +108,7 @@ export function upcoming() {
           h('p', { class: 'muted small' }, 'Subscribe to a link that updates itself, or download a file with every task as a repeating event, for Google Calendar, Apple Calendar or Outlook.'),
           h('div', { class: 'row-actions pad' }, button('Get the calendar link or file', { kind: 'soft', ico: 'calendarPlus', onclick: () => exportDialog() }))),
         warrantyCard(),
+        projectsCard(),
         spendingCard(),
         h('section', { class: 'card' },
           h('div', { class: 'card-head' }, h('h2', null, icon('history'), 'Recently done')),

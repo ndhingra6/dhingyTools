@@ -4,6 +4,7 @@
 import { HOME_TYPES, FEATURES, GROUPS, templatesFor, featureOf } from './catalog.js';
 import { UNITS, isISO, todayISO, firstDue, nextDate, toChoreDay } from './schedule.js';
 import { CURRENCIES } from './money.js';
+import { normalizeProject, projectCostLog } from './projects.js';
 
 export const STORAGE_KEY = 'home-maint:v1';
 export const ALARMS = ['day', 'before', 'week', 'none'];
@@ -96,7 +97,7 @@ export function normalizeAppliance(a) {
 }
 
 export function emptyState() {
-  return { version: 1, home: normalizeHome({}), tasks: [], appliances: [], settings: defaultSettings() };
+  return { version: 1, home: normalizeHome({}), tasks: [], appliances: [], projects: [], settings: defaultSettings() };
 }
 
 export function normalizeState(raw) {
@@ -109,7 +110,14 @@ export function normalizeState(raw) {
     tasks.push(task);
   }
   const appliances = (Array.isArray(raw?.appliances) ? raw.appliances.slice(0, 300) : []).map(normalizeAppliance);
-  return { version: 1, home: normalizeHome(raw?.home), tasks, appliances, settings: normalizeSettings(raw?.settings) };
+  const pids = new Set();
+  const projects = (Array.isArray(raw?.projects) ? raw.projects.slice(0, 300) : []).map(x => {
+    const p = normalizeProject(x);
+    if (pids.has(p.id)) p.id = uid();
+    pids.add(p.id);
+    return p;
+  });
+  return { version: 1, home: normalizeHome(raw?.home), tasks, appliances, projects, settings: normalizeSettings(raw?.settings) };
 }
 
 /** A task made from a catalog template. */
@@ -129,14 +137,16 @@ export function costLog(state) {
     .sort((a, b) => b.date.localeCompare(a.date));
 }
 
-/** Money spent per year ({ '2026': 120.5 }), and per area for one year. */
+/** Money spent per year ({ '2026': 120.5 }), and per area for one year. Includes one-off projects. */
 export function spending(state, year) {
   const byYear = {};
   const byGroup = {};
-  for (const e of costLog(state)) {
+  const entries = [...costLog(state).map(e => ({ date: e.date, cost: e.cost, group: e.task.group })),
+    ...projectCostLog(state).map(e => ({ date: e.date, cost: e.amount, group: e.project.group }))];
+  for (const e of entries) {
     const y = e.date.slice(0, 4);
     byYear[y] = Math.round(((byYear[y] || 0) + e.cost) * 100) / 100;
-    if (y === String(year)) byGroup[e.task.group] = Math.round(((byGroup[e.task.group] || 0) + e.cost) * 100) / 100;
+    if (y === String(year)) byGroup[e.group] = Math.round(((byGroup[e.group] || 0) + e.cost) * 100) / 100;
   }
   return { byYear, byGroup, year: byYear[String(year)] || 0 };
 }
@@ -281,6 +291,36 @@ export function createStore(storage = globalThis.localStorage) {
     },
     restoreAppliance({ item, index }) {
       commit(s => { if (!s.appliances.some(a => a.id === item.id)) s.appliances.splice(Math.min(index, s.appliances.length), 0, item); });
+    },
+
+    project: id => state.projects.find(p => p.id === id) || null,
+    /** Adds or changes a one-off project (data is merged over what's saved). */
+    saveProject(data, today = todayISO()) {
+      return commit(s => {
+        const prev = s.projects.find(p => p.id === data.id);
+        const p = normalizeProject({ ...(prev || {}), ...data }, today);
+        if (prev && prev.status !== 'done' && p.status === 'done' && !isISO(data.doneOn)) p.doneOn = today;
+        if (prev) s.projects[s.projects.indexOf(prev)] = p; else s.projects.push(p);
+        return p;
+      });
+    },
+    /** Ticks a part bought (today, so the cost lands on the day you bought it) or not bought. */
+    setPartBought(projectId, partId, bought, today = todayISO()) {
+      commit(s => {
+        const x = s.projects.find(p => p.id === projectId)?.parts.find(q => q.id === partId);
+        if (!x) return;
+        x.bought = !!bought;
+        x.boughtOn = bought ? (isISO(x.boughtOn) ? x.boughtOn : today) : '';
+      });
+    },
+    removeProject(id) {
+      return commit(s => {
+        const index = s.projects.findIndex(p => p.id === id);
+        return index < 0 ? null : { item: s.projects.splice(index, 1)[0], index };
+      });
+    },
+    restoreProject({ item, index }) {
+      commit(s => { if (!s.projects.some(p => p.id === item.id)) s.projects.splice(Math.min(index, s.projects.length), 0, item); });
     },
 
     setSettings(patch) {

@@ -510,3 +510,28 @@ input[type="checkbox"] { accent-color: var(--accent); width: 18px; height: 18px;
 }
 .link-box + p { margin-bottom: 16px; }
 .how + .grid2 { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
+
+/* ---------- Projects ---------- */
+.proj-card { display: flex; flex-direction: column; gap: 10px; color: inherit; text-decoration: none; }
+.proj-card:hover { box-shadow: var(--shadow-lift); }
+.proj-card.done { opacity: .75; }
+.tag.on { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.proj-bar { height: 6px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.proj-bar span { display: block; height: 100%; background: var(--bar); }
+.proj-money { margin: 0; }
+.proj-title { font-size: clamp(1.4rem, 3vw, 1.9rem); font-weight: 720; width: 100%; }
+input.plain { border-color: transparent; background: transparent; }
+input.plain:hover, input.plain:focus { border-color: var(--border-strong); background: var(--surface); }
+.proj-steps { list-style: none; margin: 8px 0; padding: 0; }
+.proj-steps li { display: flex; gap: 8px; align-items: center; padding: 2px 0; }
+.proj-steps li.done input[type="text"] { text-decoration: line-through; color: var(--muted); }
+.proj-add { display: flex; gap: 8px; margin: 8px 0; }
+.proj-add input { flex: 1; }
+.proj-parts { display: grid; gap: 4px; margin-top: 8px; }
+.proj-part { display: grid; grid-template-columns: 28px minmax(0, 1fr) 64px 110px 100px 32px; gap: 6px; align-items: center; }
+.proj-part.bought input.plain { text-decoration: line-through; color: var(--muted); }
+@media (max-width: 760px) {
+  .proj-part { grid-template-columns: 28px minmax(0, 1fr) 60px 32px; }
+  .proj-part > :nth-child(4), .proj-part > :nth-child(5) { grid-column: 2 / span 2; }
+  .proj-part.head { display: none; }
+}
