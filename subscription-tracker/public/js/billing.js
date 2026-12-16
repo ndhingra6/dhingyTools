@@ -247,6 +247,32 @@ export function endedTrials(subs, today) {
     .sort((a, b) => a.daysAgo - b.daysAgo);
 }
 
+// ---------- Yearly renewal nudge ----------
+
+/** How many days before a yearly plan renews it asks "keep or cancel?". */
+export const RENEWAL_NUDGE_DAYS = 21;
+
+/** Charged once a year or less often. */
+export const isYearly = s => chargesPerYear(s.every, s.unit) <= 1;
+
+/**
+ * Yearly plans that renew within `windowDays` (today included) and that you
+ * haven't already said you're keeping for that renewal, soonest first.
+ * Keeping one sets keptUntil to its renewal date, so it asks again next year.
+ */
+export function renewalNudges(subs, today, windowDays = RENEWAL_NUDGE_DAYS) {
+  const out = [];
+  for (const s of subs) {
+    if (phase(s, today) !== 'active' || !isYearly(s)) continue;
+    const date = nextCharge(s, today);
+    if (!date || (s.keptUntil && s.keptUntil >= date)) continue;
+    const daysLeft = daysBetween(today, date);
+    if (daysLeft > windowDays) continue;
+    out.push({ sub: s, date, daysLeft, amount: chargedEach(s, priceOn(s, date)), worth: worthIt(s, today) });
+  }
+  return out.sort((a, b) => a.daysLeft - b.daysLeft || a.sub.name.localeCompare(b.sub.name));
+}
+
 // ---------- Prices over time ----------
 
 /**
