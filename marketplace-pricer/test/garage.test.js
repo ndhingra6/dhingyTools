@@ -8,15 +8,22 @@ function memory() {
   return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) };
 }
 
-test('quick list: one item per line with the price at the end', () => {
-  assert.deepEqual(parseQuickList('Lamp 5\nBox of books - $2.50\n\n Kids bike, 15 \nPicture frames\nTV stand 1,5\n$3'), [
+test('quick list: the price comes after a $, comma, dash or colon', () => {
+  assert.deepEqual(parseQuickList('Lamp $5\nBox of books - $2.50\n\n Kids bike, 15 \nPicture frames\nTV stand: 1,5\n$3\nRake\t4'), [
     { name: 'Lamp', price: 5 },
     { name: 'Box of books', price: 2.5 },
     { name: 'Kids bike', price: 15 },
     { name: 'Picture frames', price: 0 },
     { name: 'TV stand', price: 1.5 },
+    { name: 'Rake', price: 4 },
   ]);
-  assert.deepEqual(parseQuickList('Size 10 boots 8'), [{ name: 'Size 10 boots', price: 8 }]);
+  // A number that's part of the name stays in the name.
+  assert.deepEqual(parseQuickList('iPhone 12\nNike shoes size 10\niPhone 12, $150\nT-shirt - 5'), [
+    { name: 'iPhone 12', price: 0 },
+    { name: 'Nike shoes size 10', price: 0 },
+    { name: 'iPhone 12', price: 150 },
+    { name: 'T-shirt', price: 5 },
+  ]);
 });
 
 test('plain stickers and sheets', () => {
@@ -37,7 +44,7 @@ test('plain stickers and sheets', () => {
 test('garage sale: add fast, numbered stickers, sell, haggle, quick sales and undo', () => {
   const s = createStore(memory(), { today: () => '2026-12-19' });
   const online = s.saveItem({ name: 'Couch', price: 200, where: 'Facebook Marketplace' });
-  assert.equal(s.addGarageItems('Lamp 5\nLamp 3\nBooks 1'), 3);
+  assert.equal(s.addGarageItems('Lamp $5\nLamp $3\nBooks $1'), 3);
   s.setGarage([online.id], true);
   const open = garageOpen(s.state.items);
   assert.deepEqual(open.map(i => [i.name, i.code]), [['Lamp', 1], ['Lamp', 2], ['Books', 3], ['Couch', 4]]);
@@ -69,6 +76,11 @@ test('garage sale: add fast, numbered stickers, sell, haggle, quick sales and un
   assert.equal(s.item(lamp.id).code, 1);
   assert.equal(s.state.items.length, 4);
 
+  // Sticker numbers are never reused, even after the highest one is deleted.
+  s.removeItem(s.state.items.find(i => i.code === 4).id);
+  s.addGarageItems('Rake $4');
+  assert.equal(s.state.items.find(i => i.name === 'Rake').code, 5);
+
   // Settings and codes survive a save; duplicate codes are cleared.
   s.setSettings({ stickerSize: 'large', stickerNote: 'Cash only' });
   const again = createStore({ getItem: () => s.exportJSON(), setItem() {} });
@@ -77,4 +89,6 @@ test('garage sale: add fast, numbered stickers, sell, haggle, quick sales and un
   assert.equal(normalizeState({ settings: { stickerSize: 'huge' } }).settings.stickerSize, 'medium');
   const dup = normalizeState({ items: [{ id: 'a', code: 1 }, { id: 'b', code: 1 }, { id: 'c', code: -2 }] }).items;
   assert.deepEqual(dup.map(i => i.code), [1, null, null]);
+  assert.equal(again.state.nextCode, 6);
+  assert.equal(normalizeState({ nextCode: 2, items: [{ id: 'a', code: 9 }] }).nextCode, 10);
 });

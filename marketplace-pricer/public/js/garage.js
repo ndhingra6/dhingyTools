@@ -17,16 +17,17 @@ export const perSheet = size => (STICKER_SIZES[size] || STICKER_SIZES.medium).co
 const num = s => Number(String(s).replace(',', '.'));
 
 /**
- * Reads a quick list, one item per line with its price at the end:
- * "Lamp 5", "Box of books - $2.50", "Kids bike, 15". A line with no price
- * gets 0 (the sticker leaves a space to write one).
+ * Reads a quick list, one item per line. A number counts as the price only
+ * with a "$" in front ("Lamp $5") or after a comma, dash or colon
+ * ("Kids bike, 15", "Books - 2.50"), so "iPhone 12" stays a name.
+ * A line with no price gets 0 (the sticker leaves a space to write one).
  */
 export function parseQuickList(text) {
   const out = [];
   for (const raw of String(text || '').split(/\r?\n/)) {
     const line = raw.trim();
     if (!line) continue;
-    const m = line.match(/^(.*?)[\s,:–-]*\$?\s*(\d{1,6}(?:[.,]\d{1,2})?)\s*\$?$/);
+    const m = line.match(/^(.*?)(?:\s*\$\s*|\s*[,:–-]\s*\$?\s*|\t+\$?)(\d{1,6}(?:[.,]\d{1,2})?)$/);
     const name = (m ? m[1] : line).replace(/[\s,:–-]+$/, '').trim().slice(0, 80);
     if (!name) continue;
     out.push({ name, price: m ? num(m[2]) : 0 });

@@ -433,3 +433,4 @@ details.more[open] summary { margin-bottom: 8px; }
   .size-large .st-name { font-size: 14pt; white-space: normal; }
   .size-large .st-foot { font-size: 9pt; }
 }
+.quick-preview { margin: 8px 0; max-height: 220px; overflow: auto; }

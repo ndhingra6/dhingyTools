@@ -5,7 +5,7 @@ import { h, icon, button, toast, plural, openDialog, dialogHead, field } from '.
 import { CATEGORIES } from './pricing.js';
 import { quantity } from './store.js';
 import { currencySymbol } from './money.js';
-import { GARAGE, STICKER_SIZES, perSheet, parsePlain, stickerList, sheets, garageOpen, matchGarage, saleDay } from './garage.js';
+import { GARAGE, STICKER_SIZES, perSheet, parseQuickList, parsePlain, stickerList, sheets, garageOpen, matchGarage, saleDay } from './garage.js';
 
 const S = () => store.state.settings;
 let mode = 'prep';
@@ -41,14 +41,24 @@ function printStickers(list) {
 // ---------- Before the sale ----------
 
 function quickAdd() {
-  const box = h('textarea', { rows: 5, 'data-key': 'quick', oninput: e => { quickText = e.target.value; }, placeholder: 'Lamp 5\nBox of books 2\nKids bike, 15\nPicture frames 1.50' }, quickText);
+  const preview = h('ul', { class: 'pick-rows quick-preview', 'aria-live': 'polite' });
+  const drawPreview = () => {
+    const rows = parseQuickList(quickText);
+    preview.replaceChildren(...rows.slice(0, 50).map(r => h('li', { class: 'sold-today' },
+      h('span', { class: 'grow' }, r.name),
+      h('span', { class: r.price > 0 ? 'num strong' : 'muted small' }, r.price > 0 ? tagPrice(r.price) : 'no price'))));
+    if (rows.length > 50) preview.append(h('li', { class: 'muted small' }, `And ${rows.length - 50} more.`));
+  };
+  const box = h('textarea', { rows: 5, 'data-key': 'quick', oninput: e => { quickText = e.target.value; drawPreview(); }, placeholder: 'Lamp $5\nBox of books, 2\niPhone 12 - $150\nPicture frames: 1.50' }, quickText);
+  drawPreview();
   return h('section', { class: 'card' },
     h('div', { class: 'card-head' }, h('h2', null, icon('list'), 'Add things fast')),
-    h('p', { class: 'muted small' }, 'One thing per line with its price at the end. They go straight into the garage sale, off your online sale page.'),
+    h('p', { class: 'muted small' }, 'One thing per line. Put the price after a $, a comma or a dash, so “iPhone 12, $150” stays an iPhone 12. Check the list below, then add. They go straight into the garage sale, off your online sale page.'),
     box,
+    preview,
     h('div', { class: 'row-actions' }, button('Add to the sale', { kind: 'primary', ico: 'plus', onclick: () => {
       const n = store.addGarageItems(box.value);
-      if (n) { box.value = ''; quickText = ''; toast(`Added ${plural(n, 'item')} to the garage sale`); } else toast('Type one thing per line, like “Lamp 5”.');
+      if (n) { box.value = ''; quickText = ''; drawPreview(); toast(`Added ${plural(n, 'item')} to the garage sale`); } else toast('Type one thing per line, like “Lamp $5”.');
     } })));
 }
 
@@ -86,7 +96,8 @@ function stickerCard() {
         'To start part way down a sheet you’ve used before.')),
     h('div', { class: 'row-actions' },
       button(count ? `Print ${plural(count, 'sticker')}` : 'Print stickers', { kind: 'primary', ico: 'printer', disabled: !count, onclick: () => printStickers(stickerList(inSale, plain)) }),
-      count ? h('span', { class: 'muted small' }, `${plural(sheetCount, 'sheet')}. Print at 100% (actual size), not “fit to page”.`) : null));
+      count ? h('span', { class: 'muted small' }, plural(sheetCount, 'sheet')) : null),
+    h('p', { class: 'field-hint warn' }, 'In the print window, set the scale to 100% (or “Actual size”) and turn off “Fit to page”, or the stickers won’t line up with the sheet.'));
 }
 
 // ---------- Sale day ----------

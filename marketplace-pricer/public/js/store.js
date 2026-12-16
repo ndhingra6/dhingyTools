@@ -82,9 +82,9 @@ export function normalizeItem(raw) {
     onPage: raw?.onPage !== false,
     /** In the garage sale (gets a price sticker and shows in the sale-day tally). */
     garage: !!raw?.garage,
-    /** Sticker number, so items with the same name can be told apart. */
     /** A garage sale of something with no item of its own (a quick sale). */
     quick: !!raw?.quick,
+    /** Sticker number, so items with the same name can be told apart. */
     code: Number.isInteger(raw?.code) && raw.code > 0 && raw.code < 1e6 ? raw.code : null,
     photo: photo(raw?.photo),
     createdAt: str(raw?.createdAt, 40) || new Date().toISOString(),
@@ -93,7 +93,7 @@ export function normalizeItem(raw) {
 }
 
 export function emptyState() {
-  return { version: 1, items: [], settings: defaultSettings() };
+  return { version: 1, items: [], settings: defaultSettings(), nextCode: 1 };
 }
 
 export function normalizeState(raw) {
@@ -102,7 +102,10 @@ export function normalizeState(raw) {
   const items = (Array.isArray(raw.items) ? raw.items : []).map(normalizeItem).filter(x => !seen.has(x.id) && seen.add(x.id));
   const codes = new Set();
   for (const it of items) if (it.code != null) { if (codes.has(it.code)) it.code = null; else codes.add(it.code); }
-  return { version: 1, items, settings: normalizeSettings(raw.settings) };
+  // Sticker numbers count on from a saved counter, so one is never handed out twice.
+  const saved = Number.isInteger(raw.nextCode) && raw.nextCode > 0 && raw.nextCode < 1e6 ? raw.nextCode : 1;
+  const nextCode = Math.max(saved, ...items.map(i => (i.code || 0) + 1));
+  return { version: 1, items, settings: normalizeSettings(raw.settings), nextCode };
 }
 
 /** Example items for "Try it with examples", dated relative to today. */
@@ -137,10 +140,9 @@ export function createStore(storage = globalThis.localStorage, { today = isoToda
     return result;
   }
   const find = id => state.items.find(i => i.id === id) || null;
-  /** Gives sticker numbers to garage sale items that have none, counting on from the highest. */
+  /** Gives sticker numbers to garage sale items that have none, from the saved counter. */
   function number(s) {
-    let next = Math.max(0, ...s.items.map(i => i.code || 0)) + 1;
-    for (const it of s.items) if (it.garage && it.code == null && !it.quick) it.code = next++;
+    for (const it of s.items) if (it.garage && it.code == null && !it.quick) it.code = s.nextCode++;
   }
 
   return {
