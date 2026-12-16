@@ -667,6 +667,9 @@ body.has-bg .hint {
 @media (max-width: 520px) { .bk-row { grid-template-columns: 1fr auto; } .bk-sum { grid-column: 1; grid-row: 2; } .bk-size { grid-row: 1 / span 2; grid-column: 2; } }
 .dlg .bk-lead { color: var(--muted); font-size: .92rem; }
 .bk-check { font-weight: 500; font-size: .9rem; margin-top: 12px; }
+.sy-steps { margin: 6px 0 10px; padding-left: 20px; }
+.sy-field { display: grid; gap: 4px; font-size: .9rem; font-weight: 500; margin: 8px 0; }
+.sy-field input { font: inherit; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: transparent; color: inherit; }
 .btn:disabled { opacity: .5; cursor: default; filter: none; }
 
 /* ---- Search ---- */
@@ -975,6 +978,29 @@ body.has-bg .widget { background: color-mix(in srgb, var(--surface) var(--tile-a
       <button class="close" id="bk-close" aria-label="Close">✕</button>
     </div>
     <p class="bk-lead">One file with everything your tools have saved in this browser. Keep it somewhere safe, or open it on another phone or computer to move everything there in one go. API keys and GitHub tokens are never put in it.</p>
+
+    <h3>Sync between devices</h3>
+    <div id="sy-off">
+      <p class="bk-lead">Keep your phone, the installed app and your computers in step: everything below is kept in a secret gist in your own GitHub account and restored on each device you turn this on, so a new device doesn't start empty.</p>
+      <ol class="bk-lead sy-steps">
+        <li><a id="sy-token-link" target="_blank" rel="noopener">Make a GitHub token</a> with only the “gist” box ticked, and copy it. <button type="button" class="linkbtn" id="sy-reuse" hidden>Or use the token from Home Maintenance</button></li>
+        <li>Paste it here. On your other devices, use a token from the same GitHub account.</li>
+      </ol>
+      <label class="sy-field">GitHub token <input type="password" id="sy-token" autocomplete="off" spellcheck="false" placeholder="ghp_…"></label>
+      <label class="sy-field">Passphrase (recommended) <input type="password" id="sy-pass" autocomplete="new-password" placeholder="Same on every device"></label>
+      <p class="note">Secret gists aren't listed or searchable, but anyone with a gist's link can open it. A passphrase encrypts your data, so only your devices can read it. If you forget it, turn sync on again with a new one from the device that has your data.</p>
+      <div class="actions"><button class="btn primary" id="sy-on">Turn on sync</button></div>
+    </div>
+    <div id="sy-on-panel" hidden>
+      <p class="bk-lead" id="sy-state"></p>
+      <div id="sy-conflict" hidden>
+        <p class="bk-lead">This device and <span id="sy-other">another device</span> have both changed since they last synced. Pick which copy to keep everywhere:</p>
+        <div class="actions"><button class="btn" id="sy-keep-here">Keep this device's</button><button class="btn" id="sy-use-other">Use the other device's</button></div>
+      </div>
+      <label class="sy-field" id="sy-pass-fix" hidden>Passphrase <input type="password" id="sy-pass2" autocomplete="off"></label>
+      <div class="actions"><button class="btn" id="sy-off-btn">Turn off</button><button class="btn" id="sy-now">Sync now</button></div>
+    </div>
+    <p class="status" id="sy-status" role="status"></p>
 
     <h3>Saved in this browser</h3>
     <ul class="bk-list" id="bk-here"></ul>
@@ -1735,6 +1761,7 @@ body.has-bg .widget { background: color-mix(in srgb, var(--surface) var(--tile-a
 })();
 </script>
 <script type="module" src="hub/js/backup-ui.js"></script>
+<script type="module" src="hub/js/cloudsync-ui.js"></script>
 <script type="module" src="hub/js/upnext-ui.js"></script>
 <script type="module" src="hub/js/calendar-ui.js"></script>
 <script type="module" src="hub/js/search-ui.js"></script>
