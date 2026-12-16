@@ -188,7 +188,8 @@ function names(desc, name) {
  *   { type: 'payback', who }  money a friend paid you back: not income
  *   { type: 'settle', who }   you paying a friend back: your share already counts
  *   { type: 'bill', share }   a bill you paid and split: your share already counts
- * or null. `data` is Bill Splitter's saved state; `link` is its link here.
+ *   { type: 'lent', who }     something you bought for a friend who owes you (an IOU)
+ * or null. Only lines whose amount matches a payment, IOU or bill there count. `data` is Bill Splitter's saved state; `link` is its link here.
  */
 export function splitterMatch(line, data, link) {
   if (!data || !link?.on) return null;
@@ -206,16 +207,20 @@ export function splitterMatch(line, data, link) {
       if (line.kind === 'income' && e.to === ME) return { type: 'payback', who: people.get(e.from) || null };
       if (line.kind === 'expense' && e.from === ME) return { type: 'settle', who: people.get(e.to) || null };
     }
+    // An IOU: a payback of it, paying it off, or what you bought for a friend on your card.
+    if (e.type === 'iou' && e.person && e.cents === cents) {
+      const d = days(line.date, e.date);
+      const who = people.get(e.person) || null;
+      if (line.kind === 'income' && e.direction === 'owesMe' && (viaApp || friend) && d >= -2 && d <= 60) return { type: 'payback', who };
+      if (line.kind === 'expense' && e.direction === 'iOwe' && (viaApp || friend) && d >= -2 && d <= 60) return { type: 'settle', who };
+      if (line.kind === 'expense' && e.direction === 'owesMe' && d >= -1 && d <= 5) return { type: 'lent', who };
+    }
     // The whole bill on your card, for a bill you paid and split (and that counts here).
     if (e.type === 'expense' && e.payer === ME && line.kind === 'expense' && e.date >= link.since && !skip.has(e.id)) {
       const { shares, total } = computeShares(e);
       const d = days(line.date, e.date);
       if (total === cents && d >= -1 && d <= 5 && (shares.get(ME) || 0) < total) return { type: 'bill', share: (shares.get(ME) || 0) / 100 };
     }
-  }
-  // Venmo, Zelle and the like with a friend's name: a payback or settling up.
-  if (viaApp && friend) {
-    return { type: line.kind === 'income' ? 'payback' : 'settle', who: friend.name };
   }
   return null;
 }

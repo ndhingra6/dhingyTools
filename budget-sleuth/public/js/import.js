@@ -10,6 +10,7 @@ import { sourceOf, readSource, sourceCurrency, splitterMatch } from './links.js'
 function splitNote(m) {
   if (m.type === 'payback') return `Looks like ${m.who ? `${m.who} paying you back` : 'a payback'} (Bill Splitter), so not income`;
   if (m.type === 'settle') return `Looks like paying ${m.who || 'a friend'} back (Bill Splitter); your shares already count`;
+  if (m.type === 'lent') return `Bought for ${m.who || 'a friend'}, who owes you for it (Bill Splitter), so not your spending`;
   if (!m.share) return 'A bill you paid for friends in Bill Splitter, so not your spending';
   return `A bill you split in Bill Splitter; your ${money(m.share)} share already counts`;
 }

@@ -187,7 +187,12 @@ test('Bill Splitter in a statement: paybacks, settling up and bills you split', 
   assert.deepEqual(m('2026-12-10', 'VENMO CASHOUT', 30, 'income'), { type: 'payback', who: 'Tazire' });
   assert.deepEqual(m('2026-12-11', 'ZELLE PAYMENT', 25, 'expense'), { type: 'settle', who: 'Tazire' });
   assert.deepEqual(m('2026-12-06', 'OLIVE GARDEN', 90, 'expense'), { type: 'bill', share: 30 });
-  assert.deepEqual(m('2026-12-12', 'Zelle from SAM LEE', 15, 'income'), { type: 'payback', who: 'Sam Lee' });
+  assert.equal(m('2026-12-12', 'Zelle from SAM LEE', 15, 'income'), null); // a friend's name but nothing recorded for that amount
+  // IOUs: Sam paying back the $8 he owes, you paying off the $12 you owe, and the $8 you bought for Sam on your card.
+  assert.deepEqual(m('2026-12-15', 'Zelle from SAM LEE', 8, 'income'), { type: 'payback', who: 'Sam Lee' });
+  assert.deepEqual(m('2026-12-12', 'VENMO PAYMENT', 12, 'expense'), { type: 'settle', who: 'Tazire' });
+  assert.deepEqual(m('2026-12-08', 'BEST BUY', 8, 'expense'), { type: 'lent', who: 'Sam Lee' });
+  assert.equal(m('2026-12-15', 'DEPOSIT', 8, 'income'), null); // no payment app and no name
   assert.equal(m('2026-12-12', 'PAYROLL', 30, 'income'), null);
   assert.equal(m('2026-12-30', 'VENMO CASHOUT', 30, 'income'), null); // too long after the payment
   assert.equal(m('2026-12-12', 'SAMS CLUB', 15, 'expense'), null); // a name alone isn't a payment app
