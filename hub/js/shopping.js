@@ -4,8 +4,9 @@
 // home jobs due soon from Home Maintenance Calendar, what nobody has claimed
 // yet for upcoming parties in Party Planner, plus anything you add here.
 // Each tool's own code builds its part, so amounts and aisles match what
-// the tool shows. Ticks and added items are kept by this page (under
-// "dt-shopping"); nothing is changed in the tools. No DOM here.
+// the tool shows. Ticks, added items and which store each item is bought at
+// are kept by this page (under "dt-shopping"); nothing is changed in the
+// tools. No DOM here.
 import { normalizeState as normalizeMeals } from '../../meal-planner/public/js/store.js';
 import { buildList, groupByAisle } from '../../meal-planner/public/js/grocery.js';
 import { DEFAULT_AISLES } from '../../meal-planner/public/js/ingredients.js';
@@ -37,18 +38,54 @@ function read(storage, key, normalize) {
   } catch { return null; }
 }
 
-/** This page's own ticks and added items. */
+/** The stores you start with; add your own or remove these on the list page. */
+export const DEFAULT_STORES = ['Costco', 'Kroger', 'Home Depot', 'Micro Center'];
+/** The store "view" that shows only items with no store set. */
+export const NO_STORE = '-';
+
+const cleanStore = x => (typeof x === 'string' ? x.trim().replace(/\s+/g, ' ').slice(0, 40) : '');
+const sameStore = (a, b) => a.toLowerCase() === b.toLowerCase();
+
+/**
+ * What an item's store is remembered by: its name without a leading emoji,
+ * in lower case. So "Milk" is bought at the same store whether it comes from
+ * this week's meals, next week's, Pantry & Freezer or was typed in here.
+ */
+export function itemKey(name) {
+  return String(name || '').replace(/^(\p{Extended_Pictographic}|\uFE0F|\u200D|\s)+/u, '').trim().replace(/\s+/g, ' ').toLowerCase().slice(0, 120);
+}
+
+/** This page's own ticks, added items and stores. */
 export function loadMine(storage = globalThis.localStorage) {
-  try {
-    const raw = JSON.parse(storage?.getItem(KEY) || 'null');
-    return {
-      checked: raw?.checked && typeof raw.checked === 'object' ? Object.fromEntries(Object.entries(raw.checked).filter(([, v]) => v === true)) : {},
-      // src: where an item came from when another part of the site added it
-      // (the home page's Running low widget adds "pantry:<item id>").
-      extras: Array.isArray(raw?.extras) ? raw.extras.filter(x => x && typeof x.text === 'string' && x.text.trim())
-        .map(x => ({ id: String(x.id || ''), text: x.text.trim().slice(0, 120), ...(typeof x.src === 'string' && x.src ? { src: x.src.slice(0, 120) } : {}) })).slice(0, 200) : [],
-    };
-  } catch { return { checked: {}, extras: [] }; }
+  let raw = null;
+  try { raw = JSON.parse(storage?.getItem(KEY) || 'null'); } catch { raw = null; }
+  if (!raw || typeof raw !== 'object') raw = {};
+  const stores = [];
+  for (const x of Array.isArray(raw.stores) ? raw.stores : DEFAULT_STORES) {
+    const name = cleanStore(x);
+    if (name && name !== NO_STORE && !stores.some(s => sameStore(s, name))) stores.push(name);
+  }
+  const storeOf = {};
+  if (raw.storeOf && typeof raw.storeOf === 'object') {
+    for (const [k, v] of Object.entries(raw.storeOf).slice(0, 1000)) {
+      const name = cleanStore(v);
+      if (k && name) storeOf[k.slice(0, 120)] = name;
+    }
+  }
+  const shop = cleanStore(raw.shop);
+  return {
+    checked: raw.checked && typeof raw.checked === 'object' ? Object.fromEntries(Object.entries(raw.checked).filter(([, v]) => v === true)) : {},
+    // src: where an item came from when another part of the site added it
+    // (the home page's Running low widget adds "pantry:<item id>").
+    extras: Array.isArray(raw.extras) ? raw.extras.filter(x => x && typeof x.text === 'string' && x.text.trim())
+      .map(x => ({ id: String(x.id || ''), text: x.text.trim().slice(0, 120), ...(typeof x.src === 'string' && x.src ? { src: x.src.slice(0, 120) } : {}) })).slice(0, 200) : [],
+    // The stores you shop at, in your order.
+    stores,
+    // itemKey(name) -> store name, set by you on the list.
+    storeOf,
+    // The store whose list is showing: '' for everything, NO_STORE for items with no store.
+    shop: shop === NO_STORE ? NO_STORE : stores.find(s => sameStore(s, shop)) || '',
+  };
 }
 export function saveMine(mine, storage = globalThis.localStorage) {
   try { storage?.setItem(KEY, JSON.stringify(mine)); } catch { /* storage blocked */ }
@@ -105,7 +142,7 @@ function gifts(storage, today) {
   const groups = shoppingList(s, 'upcoming', noon(today)).map(g => ({
     title: g.store,
     items: g.gifts.map(x => ({
-      key: `gift:${x.id}`, name: x.title, amount: x.price != null ? money(x.price, cur) : '',
+      key: `gift:${x.id}`, name: x.title, amount: x.price != null ? money(x.price, cur) : '', suggest: g.store,
       note: [people.get(x.personId) ? `For ${people.get(x.personId)}` : '', occ.get(x.occasionId)?.name || ''].filter(Boolean).join(' · '),
       done: false,
     })),
@@ -160,7 +197,11 @@ export function shoppingSections(storage = globalThis.localStorage, today = toda
   const out = [];
   const add = (id, name, url, part) => {
     if (!part) return;
-    for (const g of part.groups) for (const it of g.items) it.checked = it.done || !!mine.checked[it.key];
+    for (const g of part.groups) for (const it of g.items) {
+      it.checked = it.done || !!mine.checked[it.key];
+      it.store = storeFor(mine, it.name, it.suggest);
+      delete it.suggest;
+    }
     out.push({ id, name, url, ...part });
   };
   add('meal-planner', 'Groceries for this week', 'meal-planner/public/#/list', safe(() => meals(storage, today)));
@@ -170,15 +211,79 @@ export function shoppingSections(storage = globalThis.localStorage, today = toda
   add('party-planner', 'For parties', 'party-planner/public/', safe(() => parties(storage, today)));
   out.push({
     id: 'mine', name: 'Added here', url: '', note: '',
-    groups: [{ title: '', items: mine.extras.map(x => ({ key: `mine:${x.id}`, id: x.id, name: x.text, amount: '', note: '', checked: !!mine.checked[`mine:${x.id}`] })) }],
+    groups: [{ title: '', items: mine.extras.map(x => ({ key: `mine:${x.id}`, id: x.id, name: x.text, amount: '', note: '', checked: !!mine.checked[`mine:${x.id}`], store: storeFor(mine, x.text) })) }],
   });
   return out;
 }
+
+/**
+ * The store an item is bought at: the one you set for that item name, else
+ * the tool's own store when it's one of yours (a Gift Planner idea's store),
+ * else '' (no store yet). A store you've since removed counts as no store.
+ */
+export function storeFor(mine, name, suggest = '') {
+  const set = mine.storeOf[itemKey(name)];
+  if (set === NO_STORE) return '';
+  const pick = set || cleanStore(suggest);
+  return (pick && mine.stores.find(s => sameStore(s, pick))) || '';
+}
+
+/** Sets (or, with '' as the store, clears) the store an item name is bought at. */
+export function setStore(mine, name, store) {
+  const k = itemKey(name);
+  if (!k) return mine;
+  const name2 = cleanStore(store);
+  // NO_STORE is kept (rather than deleting) so a Gift Planner store isn't suggested again.
+  mine.storeOf[k] = name2 && mine.stores.some(s => sameStore(s, name2)) ? mine.stores.find(s => sameStore(s, name2)) : NO_STORE;
+  return mine;
+}
+
+/** Adds a store to your list. Returns its name, or '' when it's blank or already there. */
+export function addStore(mine, name) {
+  const n = cleanStore(name);
+  if (!n || n === NO_STORE || mine.stores.some(s => sameStore(s, n)) || mine.stores.length >= 30) return '';
+  mine.stores.push(n);
+  return n;
+}
+
+/** Removes a store. Its items go back to no store (they keep it if you add the store again). */
+export function removeStore(mine, name) {
+  mine.stores = mine.stores.filter(s => !sameStore(s, name));
+  if (mine.shop && sameStore(mine.shop, name)) mine.shop = '';
+  return mine;
+}
+
+/**
+ * How many unticked items each store has: [{ store, left }] in your store
+ * order, then { store: NO_STORE } for items with no store. Stores with nothing
+ * left are still listed, so you can switch to them.
+ */
+export function storeCounts(sections, stores) {
+  const items = sections.flatMap(s => s.groups.flatMap(g => g.items)).filter(i => !i.checked);
+  const left = st => items.filter(i => (i.store || '') === st).length;
+  return [...stores.map(store => ({ store, left: left(store) })), { store: NO_STORE, left: left('') }];
+}
+
+/**
+ * Only one store's part of the list (shop: a store name, NO_STORE for items
+ * with no store, or '' for everything). Groups and sections left empty are
+ * dropped, except "Added here", so you can still add to that store's list.
+ */
+export function forStore(sections, shop) {
+  if (!shop) return sections;
+  const want = shop === NO_STORE ? '' : shop;
+  return sections.map(s => ({ ...s, groups: s.groups.map(g => ({ ...g, items: g.items.filter(i => (i.store || '') === want) })).filter(g => g.items.length) }))
+    .filter(s => s.id === 'mine' || s.groups.length)
+    .map(s => (s.id === 'mine' && !s.groups.length ? { ...s, groups: [{ title: '', items: [] }] } : s));
+}
 function safe(fn) { try { return fn(); } catch { return null; } }
 
-/** The list as plain text (unticked items only), for pasting into a message or notes app. */
-export function asText(sections) {
-  const lines = ['Shopping list'];
+/**
+ * The list as plain text (unticked items only), for pasting into a message or
+ * notes app. With a store, its name goes in the heading.
+ */
+export function asText(sections, shop = '') {
+  const lines = [shop && shop !== NO_STORE ? `Shopping list: ${shop}` : 'Shopping list'];
   for (const s of sections) {
     const groups = s.groups.map(g => ({ ...g, items: g.items.filter(i => !i.checked) })).filter(g => g.items.length);
     if (!groups.length) continue;

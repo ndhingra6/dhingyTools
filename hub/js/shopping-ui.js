@@ -1,5 +1,5 @@
 // The shopping list page (hub/shopping.html). The logic is in shopping.js.
-import { shoppingSections, asText, loadMine, saveMine } from './shopping.js';
+import { shoppingSections, asText, loadMine, saveMine, storeCounts, forStore, setStore, addStore, removeStore, NO_STORE } from './shopping.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, attrs = {}, ...kids) => {
@@ -14,6 +14,8 @@ const el = (tag, attrs = {}, ...kids) => {
 };
 const uid = () => (crypto.randomUUID?.() || `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`);
 let sections = [];
+let shop = '';
+const update = fn => { const mine = loadMine(); fn(mine); saveMine(mine); render(); };
 
 function setTick(key, on) {
   const mine = loadMine();
@@ -34,7 +36,11 @@ function itemRow(it, section) {
     delete mine.checked[it.key];
     saveMine(mine); render();
   } }, '✕') : null;
-  return el('li', { class: it.checked ? 'done' : '' }, el('label', {}, box, text, rm));
+  const stores = loadMine().stores;
+  const pick = stores.length ? el('select', { class: 'store', 'aria-label': `Store for ${it.name}`, title: 'Which store you buy this at',
+    onchange: e => update(mine => setStore(mine, it.name, e.target.value)) },
+  el('option', { value: '' }, 'No store'), stores.map(st => el('option', { value: st, selected: st === it.store }, st))) : null;
+  return el('li', { class: it.checked ? 'done' : '' }, el('label', {}, box, text), pick, rm);
 }
 
 function sectionEl(s) {
@@ -49,27 +55,55 @@ function sectionEl(s) {
     if (!text) return;
     const mine = loadMine();
     mine.extras.push({ id: uid(), text });
+    // Added while shopping one store's list: it goes on that store's list.
+    if (mine.shop && mine.shop !== NO_STORE) setStore(mine, text, mine.shop);
     saveMine(mine); input.value = ''; render();
     $('list').querySelector('form.add input')?.focus();
   } }, el('input', { name: 'text', maxlength: 120, placeholder: 'Add something…', 'aria-label': 'Add something to the list', autocomplete: 'off' }), el('button', { class: 'btn primary', type: 'submit' }, 'Add')) : null;
   return el('section', {}, head, body, empty, add);
 }
 
+function storeBar(all, mine) {
+  const chip = (value, label, left) => el('button', { type: 'button', class: 'chip', 'aria-pressed': String(shop === value),
+    onclick: () => update(m => { m.shop = value; }) }, label, left != null ? el('span', { class: 'n' }, String(left)) : null);
+  const counts = storeCounts(all, mine.stores);
+  const none = counts.pop();
+  const edit = el('details', { class: 'edit-stores' }, el('summary', {}, 'Stores…'),
+    el('ul', {}, mine.stores.map(st => el('li', {}, el('span', {}, st),
+      el('button', { type: 'button', class: 'rm', 'aria-label': `Remove ${st}`, title: 'Remove this store', onclick: () => update(m => removeStore(m, st)) }, '✕')))),
+    el('form', { class: 'add', onsubmit: e => {
+      e.preventDefault();
+      const name = e.target.elements.store.value;
+      update(m => { if (!addStore(m, name)) $('status').textContent = 'That store is blank or already on your list.'; });
+    } }, el('input', { name: 'store', maxlength: 40, placeholder: 'Add a store…', 'aria-label': 'Add a store', autocomplete: 'off' }), el('button', { class: 'btn', type: 'submit' }, 'Add')));
+  const wasOpen = $('stores').querySelector('details')?.open;
+  if (wasOpen) edit.open = true;
+  $('stores').replaceChildren(el('div', { class: 'chips', role: 'group', 'aria-label': 'Shop one store at a time' },
+    chip('', 'All'), counts.map(c => chip(c.store, c.store, c.left)), none.left || shop === NO_STORE ? chip(NO_STORE, 'No store', none.left) : null), edit);
+}
+
 function render() {
-  sections = shoppingSections(localStorage);
+  const all = shoppingSections(localStorage);
+  const mine = loadMine();
+  shop = mine.shop;
+  sections = forStore(all, shop);
+  storeBar(all, mine);
+  const title = shop === NO_STORE ? 'No store set' : shop;
+  $('title').textContent = title ? `Shopping list: ${title}` : 'Shopping list';
+  document.title = `${title ? `${title} · ` : ''}Shopping list · dhingyTools`;
   $('list').replaceChildren(...sections.map(sectionEl));
-  const all = sections.flatMap(s => s.groups.flatMap(g => g.items));
-  const done = all.filter(i => i.checked).length;
-  $('prog').style.width = all.length ? `${(done / all.length) * 100}%` : '0';
+  const shown = sections.flatMap(s => s.groups.flatMap(g => g.items));
+  const done = shown.filter(i => i.checked).length;
+  $('prog').style.width = shown.length ? `${(done / shown.length) * 100}%` : '0';
 }
 
 $('copy').onclick = async () => {
-  try { await navigator.clipboard.writeText(asText(sections)); $('status').textContent = 'Copied. Paste it into a message or your notes.'; }
+  try { await navigator.clipboard.writeText(asText(sections, shop)); $('status').textContent = 'Copied. Paste it into a message or your notes.'; }
   catch { $('status').textContent = 'Couldn’t copy here. Try Print instead.'; }
 };
 if (navigator.share) {
   $('share').hidden = false;
-  $('share').onclick = () => navigator.share({ title: 'Shopping list', text: asText(sections) }).catch(() => {});
+  $('share').onclick = () => navigator.share({ title: 'Shopping list', text: asText(sections, shop) }).catch(() => {});
 }
 $('print').onclick = () => print();
 $('clear').onclick = () => { const mine = loadMine(); mine.checked = {}; saveMine(mine); render(); $('status').textContent = 'Ticks cleared (ticks made in Meal Planner stay there).'; };
