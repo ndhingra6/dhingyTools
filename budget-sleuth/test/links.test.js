@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SOURCES, sourceOf, readSource, sourceCurrency, wanted, plan, sinceChoice } from '../public/js/links.js';
+import { SOURCES, sourceOf, readSource, sourceCurrency, wanted, plan, sinceChoice, splitterMatch } from '../public/js/links.js';
 import { createStore, normalizeLinks, normalizeState } from '../public/js/store.js';
 
 function memory(init = {}) {
@@ -147,4 +147,58 @@ test('start date choices', () => {
   assert.equal(sinceChoice('2026-12-01', TODAY), 'month');
   assert.equal(sinceChoice('2026-01-01', TODAY), 'year');
   assert.equal(sinceChoice('2000-01-01', TODAY), 'all');
+});
+
+const splits = {
+  people: [{ id: 'taz', name: 'Tazire' }, { id: 'sam', name: 'Sam Lee' }],
+  entries: [
+    // You paid $90, split three ways: your $30 counts.
+    { id: 'b1', type: 'expense', date: '2026-12-05', title: 'Dinner', payer: 'me', mode: 'equal', totalCents: 9000, participants: [{ who: 'me' }, { who: 'taz' }, { who: 'sam' }] },
+    // Tazire paid; your $25 share counts too.
+    { id: 'b2', type: 'expense', date: '2026-12-06', title: 'Costco run', payer: 'taz', mode: 'exact', participants: [{ who: 'me', cents: 2500 }, { who: 'taz', cents: 4000 }] },
+    // You paid for others only: not your spending.
+    { id: 'b3', type: 'expense', date: '2026-12-07', title: 'Tickets', payer: 'me', mode: 'equal', totalCents: 4000, participants: [{ who: 'taz' }, { who: 'sam' }] },
+    { id: 'i1', type: 'iou', date: '2026-12-08', person: 'taz', direction: 'iOwe', cents: 1200, title: 'movie' },
+    { id: 'i2', type: 'iou', date: '2026-12-08', person: 'sam', direction: 'owesMe', cents: 800 },
+    { id: 'p1', type: 'payment', date: '2026-12-09', from: 'taz', to: 'me', cents: 3000, method: 'venmo' },
+    { id: 'p2', type: 'payment', date: '2026-12-10', from: 'me', to: 'taz', cents: 2500, method: 'zelle' },
+    { id: 'b9', type: 'expense', date: '2026-12-20', title: 'Later', payer: 'taz', mode: 'equal', totalCents: 2000, participants: [{ who: 'me' }, { who: 'taz' }] },
+  ],
+};
+
+test('Bill Splitter: your shares and IOUs you owe are spending; paybacks are never added', () => {
+  const src = sourceOf('bill-splitter');
+  const data = readSource(src, memory({ 'bill-splitter:v1': splits }));
+  const w = wanted(src, data, on('2026-12-01', 'eating-out'), TODAY);
+  assert.deepEqual(w.map(x => [x.id, x.amount, x.kind, x.note]), [
+    ['b1', 30, 'expense', 'Dinner: your share (you paid)'],
+    ['b2', 25, 'expense', 'Costco run: your share (Tazire paid)'],
+    ['i1', 12, 'expense', 'IOU to Tazire: movie'],
+  ]); // b3 (not yours), the IOU Sam owes you, both payments and the future bill are left out
+  assert.ok(w.every(x => x.kind === 'expense'));
+  assert.equal(sourceCurrency(src, data), 'USD');
+});
+
+test('Bill Splitter in a statement: paybacks, settling up and bills you split', () => {
+  const src = sourceOf('bill-splitter');
+  const data = readSource(src, memory({ 'bill-splitter:v1': splits }));
+  const link = on('2026-12-01', 'eating-out');
+  const m = (date, desc, amount, kind) => splitterMatch({ date, desc, amount, kind }, data, link);
+  assert.deepEqual(m('2026-12-10', 'VENMO CASHOUT', 30, 'income'), { type: 'payback', who: 'Tazire' });
+  assert.deepEqual(m('2026-12-11', 'ZELLE PAYMENT', 25, 'expense'), { type: 'settle', who: 'Tazire' });
+  assert.deepEqual(m('2026-12-06', 'OLIVE GARDEN', 90, 'expense'), { type: 'bill', share: 30 });
+  assert.equal(m('2026-12-12', 'Zelle from SAM LEE', 15, 'income'), null); // a friend's name but nothing recorded for that amount
+  // IOUs: Sam paying back the $8 he owes, you paying off the $12 you owe, and the $8 you bought for Sam on your card.
+  assert.deepEqual(m('2026-12-15', 'Zelle from SAM LEE', 8, 'income'), { type: 'payback', who: 'Sam Lee' });
+  assert.deepEqual(m('2026-12-12', 'VENMO PAYMENT', 12, 'expense'), { type: 'settle', who: 'Tazire' });
+  assert.deepEqual(m('2026-12-08', 'BEST BUY', 8, 'expense'), { type: 'lent', who: 'Sam Lee' });
+  assert.equal(m('2026-12-15', 'DEPOSIT', 8, 'income'), null); // no payment app and no name
+  assert.equal(m('2026-12-12', 'PAYROLL', 30, 'income'), null);
+  assert.equal(m('2026-12-30', 'VENMO CASHOUT', 30, 'income'), null); // too long after the payment
+  assert.equal(m('2026-12-12', 'SAMS CLUB', 15, 'expense'), null); // a name alone isn't a payment app
+  // A bill before the link's start, or deleted here, didn't count, so its charge isn't explained.
+  assert.equal(splitterMatch({ date: '2026-12-06', desc: 'OLIVE GARDEN', amount: 90, kind: 'expense' }, data, on('2026-12-06')), null);
+  assert.equal(splitterMatch({ date: '2026-12-06', desc: 'OLIVE GARDEN', amount: 90, kind: 'expense' }, data, { ...link, skip: ['b1'] }), null);
+  // Link off: nothing is matched.
+  assert.equal(splitterMatch({ date: '2026-12-10', desc: 'VENMO', amount: 30, kind: 'income' }, data, { ...link, on: false }), null);
 });
