@@ -25,3 +25,6 @@ npm test         # unit tests (Node 20+)
 npm run serve    # http://localhost:8080/trip-planner/public/ (serves the whole repo, like GitHub Pages)
 ```
 The home page's one-file backup includes Trip Planner (`hub/js/backup.js`).
+
+## On the home page
+Coming up (`hub/js/trips.js`) shows a trip starting within a week and a trip you're on. For trips in the next 6 months it checks the Document & ID Expiry Tracker: an ID that has expired or runs out before the trip ends, or a passport with under 6 months left after a trip abroad (a destination like "Austin, TX" counts as the US, so its passport check is skipped). A document with no name on it goes with a traveller called "Me"; a named one goes with the traveller of that name. Only labels, names and dates are read.
