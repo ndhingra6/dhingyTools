@@ -28,6 +28,8 @@ export function normalizeJob(j) {
     cost: money(j?.cost),
     taskId: str(j?.taskId, 80),
     projectId: str(j?.projectId, 80),
+    // The linked task's or project's title when last saved, shown if it's deleted.
+    label: str(j?.label, 160),
   };
 }
 
@@ -60,9 +62,28 @@ export function proTotals(p) {
   };
 }
 
-/** What a job was, in words: its own text, or the task or project it points at. */
+/** The title of the task or project a job points at, or '' when it has none or it was deleted. */
+export function linkedTitle(state, j) {
+  return (j.taskId && state.tasks.find(t => t.id === j.taskId)?.title) || (j.projectId && state.projects.find(p => p.id === j.projectId)?.title) || '';
+}
+
+/** True when a job points at a task or project that has since been deleted. */
+export const linkGone = (state, j) => !!(j.taskId || j.projectId) && !linkedTitle(state, j);
+
+/** What a job was, in words: its own text, the task or project it points at, or that one's name from before it was deleted. */
 export function jobTitle(state, j) {
-  return j.what || state.tasks.find(t => t.id === j.taskId)?.title || state.projects.find(p => p.id === j.projectId)?.title || 'A job';
+  return j.what || linkedTitle(state, j) || j.label || (j.taskId ? 'A deleted task' : j.projectId ? 'A deleted project' : 'A job');
+}
+
+/**
+ * Charges for jobs not linked to a task or project, for yearly spending and
+ * the cost log: [{ pro, date, cost, what }]. Linked jobs are left out, as
+ * their cost is logged on the task or project.
+ */
+export function proCostLog(state) {
+  return (state.pros || []).flatMap(pro => pro.jobs.filter(j => !j.taskId && !j.projectId && j.date && j.cost != null)
+    .map(j => ({ pro, date: j.date, cost: j.cost, what: j.what || 'A job' })))
+    .sort((a, b) => b.date.localeCompare(a.date));
 }
 
 /** The pros who did a task or a project, each with their jobs on it: [{ pro, jobs }]. */

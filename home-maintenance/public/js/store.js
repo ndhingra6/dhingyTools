@@ -5,7 +5,7 @@ import { HOME_TYPES, FEATURES, GROUPS, templatesFor, featureOf } from './catalog
 import { UNITS, isISO, todayISO, firstDue, nextDate, toChoreDay } from './schedule.js';
 import { CURRENCIES } from './money.js';
 import { normalizeProject, projectCostLog } from './projects.js';
-import { normalizePro } from './pros.js';
+import { normalizePro, proCostLog } from './pros.js';
 
 export const STORAGE_KEY = 'home-maint:v1';
 export const ALARMS = ['day', 'before', 'week', 'none'];
@@ -145,12 +145,13 @@ export function costLog(state) {
     .sort((a, b) => b.date.localeCompare(a.date));
 }
 
-/** Money spent per year ({ '2026': 120.5 }), and per area for one year. Includes one-off projects. */
+/** Money spent per year ({ '2026': 120.5 }), and per area for one year. Includes one-off projects and pros' charges for jobs not linked to either. */
 export function spending(state, year) {
   const byYear = {};
   const byGroup = {};
   const entries = [...costLog(state).map(e => ({ date: e.date, cost: e.cost, group: e.task.group })),
-    ...projectCostLog(state).map(e => ({ date: e.date, cost: e.amount, group: e.project.group }))];
+    ...projectCostLog(state).map(e => ({ date: e.date, cost: e.amount, group: e.project.group })),
+    ...proCostLog(state).map(e => ({ date: e.date, cost: e.cost, group: 'general' }))];
   for (const e of entries) {
     const y = e.date.slice(0, 4);
     byYear[y] = Math.round(((byYear[y] || 0) + e.cost) * 100) / 100;
@@ -162,6 +163,11 @@ export function spending(state, year) {
 /** The appliances that go with a task (same feature). */
 export const appliancesFor = (state, task) => (task.feature ? state.appliances.filter(a => a.feature === task.feature) : []);
 export const groupOf = task => GROUPS[task.group] || GROUPS.custom;
+
+/** Saves a task's or project's title on the pros' jobs linked to it, so they still say what the job was once it's deleted. */
+function labelJobs(s, key, id, title) {
+  for (const p of s.pros) for (const j of p.jobs) if (j[key] === id) j.label = title;
+}
 
 // ---------- The store ----------
 
@@ -231,6 +237,7 @@ export function createStore(storage = globalThis.localStorage) {
     removeTask(id) {
       return commit(s => {
         const index = s.tasks.findIndex(t => t.id === id);
+        if (index >= 0) labelJobs(s, 'taskId', id, s.tasks[index].title);
         return index < 0 ? null : { item: s.tasks.splice(index, 1)[0], index };
       });
     },
@@ -325,6 +332,7 @@ export function createStore(storage = globalThis.localStorage) {
     removeProject(id) {
       return commit(s => {
         const index = s.projects.findIndex(p => p.id === id);
+        if (index >= 0) labelJobs(s, 'projectId', id, s.projects[index].title);
         return index < 0 ? null : { item: s.projects.splice(index, 1)[0], index };
       });
     },

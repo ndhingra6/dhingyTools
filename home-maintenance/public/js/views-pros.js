@@ -4,7 +4,7 @@ import { h, icon, button, plural, toast, openDialog, dialogHead, field, segmente
 import { shortDate, isISO } from './schedule.js';
 import { amount } from './store.js';
 import { currencySymbol } from './money.js';
-import { REHIRE, proTotals, jobTitle } from './pros.js';
+import { REHIRE, proTotals, jobTitle, linkedTitle, linkGone } from './pros.js';
 import { taskDialog } from './forms.js';
 
 const ORDER = { yes: 0, '': 1, maybe: 2, no: 3 };
@@ -16,7 +16,7 @@ function jobLink(s, j) {
   if (task) return h('button', { type: 'button', class: 'name-link', onclick: () => taskDialog(task) }, title);
   const project = j.projectId && s.projects.find(p => p.id === j.projectId);
   if (project) return h('a', { class: 'name-link', href: `#/project/${project.id}` }, title);
-  return h('span', null, title);
+  return h('span', null, title, linkGone(s, j) && !j.what && j.label ? h('span', { class: 'muted' }, ' (deleted)') : null);
 }
 
 const rehireBadge = p => (p.rehire ? h('p', { class: `rehire ${p.rehire}` }, icon(p.rehire === 'no' ? 'ban' : p.rehire === 'yes' ? 'check' : 'alert'), REHIRE[p.rehire]) : null);
@@ -107,6 +107,8 @@ export function proDialog(pro) {
         e.preventDefault();
         // A job typed in but not added yet is saved too.
         if (jobWhat.value.trim() || jobFor.value) addJob();
+        // Remember each linked task's or project's name, in case it's deleted later.
+        jobs = jobs.map(j => ({ ...j, label: linkedTitle(s, j) || j.label || '' }));
         const saved = store.savePro({ ...x, name: name.value, trade: trade.value, phone: phone.value, email: email.value, website: website.value, rehire, notes: notes.value, jobs });
         close(saved);
         toast(isNew ? `Added ${saved.name}` : 'Saved');
@@ -122,7 +124,7 @@ export function proDialog(pro) {
       h('h3', null, icon('wrench'), 'Jobs they did'),
       jobList,
       h('div', { class: 'done-on' }, jobDate, jobWhat, jobCost, jobFor, button('Add job', { kind: 'soft', ico: 'plus', onclick: addJob })),
-      h('p', { class: 'field-hint' }, 'Link a job to a task or project to see who did it there. What a pro charged here isn’t added to your yearly spending; log the cost on the task or project for that.')),
+      h('p', { class: 'field-hint' }, 'Link a job to a task or project to see who did it there. A charge counts in your yearly spending when the job isn’t linked; for a linked job, log the cost on the task or project so it isn’t counted twice.')),
     field('Notes', notes),
     h('div', { class: 'dlg-actions' },
       isNew ? null : button('Delete', {
