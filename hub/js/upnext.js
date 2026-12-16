@@ -16,6 +16,8 @@ import { money } from '../../subscription-tracker/public/js/money.js';
 import { normalizeState as normalizePantry, placeOf } from '../../pantry/public/js/store.js';
 import { useSoon, useByLevel } from '../../pantry/public/js/stock.js';
 import { normalizeState as normalizeExpiry, comingUp as expiryComingUp } from '../../expiry-tracker/public/js/store.js';
+import { normalizeState as normalizeTrips } from '../../trip-planner/public/js/store.js';
+import { tripItems } from './trips.js';
 
 /** How far ahead "Coming up" looks, in days. */
 export const WINDOW = 7;
@@ -163,6 +165,11 @@ export const SOURCES = [
     id: 'expiry-tracker', name: 'Document & ID Expiry Tracker', key: 'expiry-tracker:v1', url: 'expiry-tracker/public/', normalize: normalizeExpiry,
     items: (s, today) => expiryComingUp(s, today, WINDOW),
   },
+  {
+    id: 'trip-planner', name: 'Trip Planner', key: 'trip-planner:v1', url: 'trip-planner/public/', normalize: normalizeTrips,
+    // Reads the Expiry Tracker too, to check the travellers' passports and IDs.
+    items: (s, today, storage) => tripItems(s, read(storage, 'expiry-tracker:v1', normalizeExpiry), today, WINDOW),
+  },
 ];
 
 const RANK = { late: 0, today: 1, soon: 2 };
@@ -177,7 +184,7 @@ export function comingUp(storage = globalThis.localStorage, today = todayISO()) 
     const data = read(storage, src.key, src.normalize);
     if (!data) continue;
     let items = [];
-    try { items = src.items(data, today); } catch { items = []; }
+    try { items = src.items(data, today, storage); } catch { items = []; }
     for (const x of items) out.push({ source: src, level: x.level || levelOf(x.date, today), ...x });
   }
   return out.sort((a, b) => RANK[a.level] - RANK[b.level] || (a.date || '9999').localeCompare(b.date || '9999') || a.title.localeCompare(b.title));

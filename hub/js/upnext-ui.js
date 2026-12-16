@@ -23,7 +23,7 @@ const setPref = v => { try { localStorage.setItem(KEY, v); } catch { /* storage 
 const toolColor = name => (typeof TOOLS !== 'undefined' ? TOOLS : []).find(t => t.name === name)?.color || '';
 
 function row(item, today) {
-  const a = el('a', { class: `un-item ${item.level}`, href: item.source.url, target: '_blank', rel: 'noopener' });
+  const a = el('a', { class: `un-item ${item.level}`, href: item.url || item.source.url, target: '_blank', rel: 'noopener' });
   const color = toolColor(item.source.name);
   if (color) a.style.setProperty('--tool', color);
   const main = el('span', { class: 'un-main' });
