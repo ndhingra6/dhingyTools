@@ -34,7 +34,8 @@ The header has six color palettes (Sage, Ocean, Lavender, Rose, Amber, Slate) an
 - Right-click (or long-press on touch) a tool that has a `downloadUrl` to get **Open** / **Download**. The info pop-out also has a Download button.
 
 ## Resizing tiles and background photos
-- **Resize tiles** (top right) shows a handle on each tile's corner: drag a tile's right edge to change its width, its bottom edge to change its height, or the corner for both, from 1 to 3 tiles in half-tile steps (or focus a handle and use the arrow keys; double-click resets it). **Page width** (up to Full) and **Side margin** sliders set how much of the screen the page uses. Bigger tiles show the tool's description. A **Tile size** slider changes the size of all tiles. Sizes are saved in the visitor's browser.
+- Tiles sit in folding groups (Money, Home, Food, Car, People & Plans). Tap a group's name to fold or unfold it. In **Arrange tiles** mode, drag a tile (or its grip, or focus the grip and use the arrow keys) to change its place or move it to another group, rename a group in its box, **Add group** for a new one, and remove a group once it's empty. Saved with the tile sizes (`dt-layout`, included in Backup); the default groups are in `hub/js/groups.js`.
+- **Arrange tiles** (top right) also shows a handle on each tile's corner: drag a tile's right edge to change its width, its bottom edge to change its height, or the corner for both, from 1 to 3 tiles in half-tile steps (or focus a handle and use the arrow keys; double-click resets it). **Page width** (up to Full) and **Side margin** sliders set how much of the screen the page uses. Bigger tiles show the tool's description. A **Tile size** slider changes the size of all tiles. Sizes are saved in the visitor's browser.
 - **Background** opens the photo slideshow settings: add photos, choose how often they change, the transition (fade, fade with slow zoom, slide or none) and its speed, the order (as added or shuffled), fit (fill or whole photo), a tint and its strength, blur, and how see-through the tiles are. There are previous/pause/next buttons in the bottom-right corner.
 - Uploaded photos are saved only in that browser (IndexedDB), shrunk to at most 2560 px. To show photos to **every** visitor, put them in a `backgrounds/` folder and list them in `SITE_PHOTOS` near the top of `index.html`.
 
@@ -62,7 +63,7 @@ The search box at the top of the home page (press **/** to jump to it) finds thi
 - The code is in `hub/js/cloudsync.js` (tested with `cd hub && npm test`), `hub/js/cloudsync-auto.js` (runs on every page, loaded by `install.js` only when sync is on) and `hub/js/cloudsync-ui.js`.
 
 ## Icon colors and fonts
-- In **Resize tiles** mode each tile has a paint-drop button: it opens a color wheel (with a brightness slider and a color code box) to recolor that tool's icon and glow. **Default** puts the tool's own color back, and **Reset all** resets every tile. Saved in the browser (`dt-icon-colors`, included in Backup).
+- In **Arrange tiles** mode each tile has a paint-drop button: it opens a color wheel (with a brightness slider and a color code box) to recolor that tool's icon and glow. **Default** puts the tool's own color back, and **Reset all** resets every tile. Saved in the browser (`dt-icon-colors`, included in Backup).
 - The **Aa** buttons in the header switch the page font: Default (the system font), Rounded (Nunito) or Serif (Lora). The last two load from Google Fonts only when picked. Add more in `FONTS` in `index.html`.
 
 ## Install as an app (works offline)
