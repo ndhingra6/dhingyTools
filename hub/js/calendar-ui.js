@@ -62,6 +62,7 @@ function render() {
 
 // --- The link that updates itself --------------------------------------------
 const say = text => { $('cl-status').textContent = text; };
+const WAITING = 'Sync between devices needs to finish first (see Backup), so the link isn’t updated yet.';
 const when = iso => {
   const d = iso ? new Date(iso) : null;
   if (!d || isNaN(d)) return '';
@@ -92,7 +93,10 @@ async function updateNow(force) {
   say('Updating the calendar link…');
   try {
     const r = await (await auto()).run({ force });
-    say(r.action === 'same' ? 'The link already has your newest dates.' : r.action === 'updated' ? 'The link has your newest dates.' : '');
+    say(r.action === 'same' ? 'The link already has your newest dates.'
+      : r.action === 'updated' ? 'The link has your newest dates.'
+      : r.action === 'waiting' ? WAITING
+      : r.message || '');
   } catch (e) { say(e.message); }
   renderLink();
 }
@@ -109,9 +113,9 @@ $('cl-on').onclick = async () => {
   say('Making the link…');
   try {
     const m = await auto();
-    await m.run({ force: true });
+    const r = await m.run({ force: true });
     m.start();
-    say('Your link is ready. Add it to your calendar app below.');
+    say(r.action === 'waiting' ? `${WAITING} The link is made as soon as it can.` : 'Your link is ready. Add it to your calendar app below.');
   } catch (e) {
     saveLink(null);
     say(e.message);

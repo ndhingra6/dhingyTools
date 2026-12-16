@@ -1080,13 +1080,14 @@ body.has-bg .widget { background: color-mix(in srgb, var(--surface) var(--tile-a
         <li>Paste it here. On your other devices, turn this on with a token from the same GitHub account and you get the same link.</li>
       </ol>
       <label class="sy-field">GitHub token <input type="password" id="cl-token" autocomplete="off" spellcheck="false" placeholder="github_pat_…"></label>
+      <p class="note">The gist is secret only in that it isn't listed: anyone who has the link can read every date in it, including birthdays and when your documents and IDs expire. Share it only with people who should see them.</p>
       <div class="actions"><button class="btn primary" id="cl-on">Make the link</button></div>
     </div>
     <div id="cl-on-panel" hidden>
       <p class="bk-lead" id="cl-state"></p>
       <label class="sy-field">Calendar link <input type="text" id="cl-url" readonly spellcheck="false"></label>
       <div class="actions"><button class="btn primary" id="cl-copy">Copy link</button><a class="btn" id="cl-apple" href="#">Add to Apple Calendar</a><a class="btn" id="cl-google" href="#" target="_blank" rel="noopener">Add to Google Calendar</a></div>
-      <p class="note">In Outlook, use Add calendar → Subscribe from web and paste the link. Calendar apps read the link again every few hours (Google can take up to a day). Secret gists aren't listed or searchable, but anyone with the link can see these dates, so share it only with people who should.</p>
+      <p class="note">In Outlook, use Add calendar → Subscribe from web and paste the link. Calendar apps read the link again every few hours (Google can take up to a day). Anyone who has the link can read these dates, birthdays and ID expiry dates included, so share it only with people who should.</p>
       <div class="actions"><button class="btn" id="cl-off-btn">Turn off</button><button class="btn" id="cl-now">Update now</button></div>
     </div>
     <p class="status" id="cl-status" role="status"></p>
