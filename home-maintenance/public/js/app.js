@@ -3,13 +3,14 @@ import { store } from './ctx.js';
 import * as V from './views.js';
 import * as M from './views-more.js';
 import * as P from './views-projects.js';
+import * as R from './views-pros.js';
 import { startAutoSync } from './autosync.js';
 import { settingsDialog, taskDialog, exportDialog } from './forms.js';
 import { h, toast, downloadFile } from './ui.js';
 import { todayISO } from './schedule.js';
 
 const view = document.getElementById('view');
-const TITLES = { upcoming: 'Up next', calendar: 'Calendar', tasks: 'All tasks', appliances: 'Appliances', projects: 'Projects', project: 'Project', home: 'My home', print: 'Printable checklist' };
+const TITLES = { upcoming: 'Up next', calendar: 'Calendar', tasks: 'All tasks', appliances: 'Appliances', projects: 'Projects', project: 'Project', pros: 'Pros', home: 'My home', print: 'Printable checklist' };
 
 function route() {
   const [name, arg] = location.hash.replace(/^#\/?/, '').split(/[/?]/);
@@ -24,6 +25,7 @@ function build({ name, arg }) {
     case 'appliances': return M.appliances();
     case 'projects': return P.projects();
     case 'project': return P.project(arg);
+    case 'pros': return R.pros();
     case 'print': return M.printView(arg);
     default: return V.upcoming();
   }
