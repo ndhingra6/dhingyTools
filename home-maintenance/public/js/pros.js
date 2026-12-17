@@ -77,12 +77,12 @@ export function jobTitle(state, j) {
 
 /**
  * Charges for jobs not linked to a task or project, for yearly spending and
- * the cost log: [{ pro, date, cost, what }]. Linked jobs are left out, as
+ * the cost log: [{ id, pro, date, cost, what }]. Linked jobs are left out, as
  * their cost is logged on the task or project.
  */
 export function proCostLog(state) {
   return (state.pros || []).flatMap(pro => pro.jobs.filter(j => !j.taskId && !j.projectId && j.date && j.cost != null)
-    .map(j => ({ pro, date: j.date, cost: j.cost, what: j.what || 'A job' })))
+    .map(j => ({ id: `pro:${pro.id}:${j.id}`, pro, date: j.date, cost: j.cost, what: j.what || 'A job' })))
     .sort((a, b) => b.date.localeCompare(a.date));
 }
 
