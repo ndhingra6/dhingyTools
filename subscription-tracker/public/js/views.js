@@ -5,7 +5,7 @@ import {
   phase, isPaying, nextCharge, lastCharge, monthlyCost, yearlyCost, cycleLabel, cycleShort, isBigCycle,
   totals, upcoming, dueSummary, chargesInRange, trialAlerts, endedTrials,
   myShare, fullYearlyCost, priceTrend, priceRises, cardAlerts, cardEnd,
-  monthlySpend, budgetStatus, worthIt, worthItList, IDLE_DAYS,
+  monthlySpend, budgetStatus, worthIt, worthItList, IDLE_DAYS, renewalNudges, RENEWAL_NUDGE_DAYS,
 } from './billing.js';
 import { CATEGORIES, STATUS_LABEL, UPCOMING_WINDOWS } from './store.js';
 import { fmtDate, fmtMonth, fmtMonthOf, fmtMonthShort, relDays, daysBetween, monthGrid, weekdayNames, parse, toISO, daysInMonth, addMonths, isISODate } from './dates.js';
@@ -45,6 +45,12 @@ export function keepTrial(sub) {
   const before = structuredClone(sub);
   store.keepTrial(sub.id, today());
   toast(`Kept ${sub.name}: ${priceText(sub)}`, { action: 'Undo', onAction: () => store.saveSub(before) });
+}
+/** Keeping a yearly plan through its next renewal: the nudge goes until next year. */
+export function keepRenewal(sub, date) {
+  const before = structuredClone(sub);
+  store.keepRenewal(sub.id, date);
+  toast(`Keeping ${sub.name} for another year`, { action: 'Undo', onAction: () => store.saveSub(before) });
 }
 export function downloadReminder(sub) {
   downloadFile(`cancel-${slug(sub.name)}-trial.ics`, trialReminderICS(sub, { currency: settings().currency, today: today(), methods: store.state.methods }), 'text/calendar');
@@ -128,6 +134,7 @@ export function overview() {
   const tot = totals(subs, t);
   const alerts = trialAlerts(subs, t, set.alertDays);
   const ended = endedTrials(subs, t);
+  const renewals = renewalNudges(subs, t);
   const items = upcoming(subs, t, set.upcomingDays);
   const due = dueSummary(items);
   const laterTrials = subs.filter(s => phase(s, t) === 'trial' && !alerts.some(a => a.sub === s)).sort((a, b) => a.trialEnd.localeCompare(b.trialEnd));
@@ -138,6 +145,7 @@ export function overview() {
   return h('div', { class: 'stack' },
     alerts.length ? trialAlertsBlock(alerts, t) : null,
     ended.length ? endedBlock(ended, t) : null,
+    renewals.length ? renewalBlock(renewals, t) : null,
     cards.length ? cardAlertsBlock(cards, t) : null,
 
     h('section', { class: 'card hero', 'aria-label': 'Totals' },
@@ -479,6 +487,23 @@ function endedBlock(ended, t) {
         sub.url ? linkButton('Cancel it', sub.url, { kind: 'small', external: true }) : null,
         button('I cancelled it', { kind: 'small', ico: 'check', onclick: () => cancelSub(sub) }),
         button('I’m keeping it', { kind: 'small ghost', onclick: () => keepTrial(sub) }))))));
+}
+
+/** Yearly plans renewing in the next few weeks: keep or cancel? */
+function renewalBlock(list, t) {
+  return h('section', { class: 'card ended renewals', 'aria-labelledby': 'renewals-h' },
+    h('div', { class: 'card-head' }, h('h2', { id: 'renewals-h' }, icon('bell'), 'Keep or cancel?')),
+    h('p', { class: 'muted small pad-x' }, `${list.length === 1 ? 'A yearly plan renews' : `${list.length} yearly plans renew`} in the next ${plural(RENEWAL_NUDGE_DAYS, 'day')}. Decide now, while there's time to cancel.`),
+    h('ul', { class: 'ended-rows' }, list.map(({ sub, date, daysLeft, amount, worth }) => h('li', null,
+      monogram(sub, 'sm'),
+      h('span', { class: 'grow' },
+        h('button', { type: 'button', class: 'name-link', onclick: () => editSub(sub.id) }, sub.name),
+        h('span', { class: 'muted small' }, ` Renews ${daysLeft === 0 ? 'today' : daysLeft === 1 ? 'tomorrow' : `${fmtDate(date, t)} (${relDays(daysLeft)})`} · ${money(amount)}`)),
+      worthTag(worth),
+      h('span', { class: 'row-actions' },
+        sub.url ? linkButton('Cancel it', sub.url, { kind: 'small', external: true, title: 'Opens the page where you manage this subscription' }) : null,
+        button('I cancelled it', { kind: 'small', ico: 'check', onclick: () => cancelSub(sub) }),
+        button('Keep it', { kind: 'small ghost', onclick: () => keepRenewal(sub, date) }))))));
 }
 
 /** Where the money goes: ranked bars, one hue, by category or by subscription. */

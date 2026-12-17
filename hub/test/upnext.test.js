@@ -84,3 +84,15 @@ test('when text', () => {
   assert.equal(whenText({ level: 'soon', date: d(1) }, T), 'Tomorrow');
   assert.match(whenText({ level: 'soon', date: d(4) }, T), /Dec 19/);
 });
+
+test('a yearly plan renewing within three weeks asks keep or cancel, once', () => {
+  const storage = fakeStorage({ 'subscription-tracker:v1': json({ subs: [
+    { id: 'y', name: 'Cloud backup', amount: 60, every: 1, unit: 'year', anchor: '2025-12-18', status: 'active' }, // Dec 18
+    { id: 'z', name: 'Domain', amount: 18, every: 1, unit: 'year', anchor: '2026-01-01', status: 'active' }, // Jan 1, 17 days
+    { id: 'k', name: 'Kept', amount: 30, every: 1, unit: 'year', anchor: '2025-12-20', status: 'active', keptUntil: '2026-12-20' },
+  ] }) });
+  const items = comingUp(storage, T);
+  const titles = items.map(x => x.title);
+  assert.deepEqual(titles, ['Cloud backup: keep or cancel?', 'Kept renews', 'Domain: keep or cancel?']);
+  assert.equal(items[0].detail, 'Renews yearly for $60.00');
+});

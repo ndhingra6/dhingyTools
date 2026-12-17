@@ -6,6 +6,7 @@ import { distLabel, volLabel, economyLabel, economy, fuelStretches, averageEcono
 import { vehicleDialog, reminderDialog, entryDialog } from './forms.js';
 import { economyChart } from './chart.js';
 import { alertRows, recallsCard, gloveboxDialog, openRecalls } from './extras.js';
+import { modsCard } from './modsview.js';
 import { billLink } from '../../../subscription-tracker/public/js/prefill.js';
 
 /** Where Subscription Tracker is, from this page (vehicle-log/public/). */
@@ -209,7 +210,7 @@ export function car(id) {
     stats,
     h('div', { class: 'cols' },
       h('div', { class: 'stack' }, remCard, chartCard),
-      h('div', { class: 'stack' }, historyCard(info.entries, { vehicle: v }), recallsCard(v), aboutCard(v))));
+      h('div', { class: 'stack' }, historyCard(info.entries, { vehicle: v }), modsCard(v), recallsCard(v), aboutCard(v))));
 }
 
 function stat(label, value, sub) {
