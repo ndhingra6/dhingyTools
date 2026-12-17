@@ -153,6 +153,7 @@ export function normalizeSub(s, today = todayISO(), methodIds) {
     url: cleanUrl(s?.url),
     notes: str(s?.notes, 2000),
     color: /^#[0-9a-f]{6}$/i.test(s?.color || '') ? s.color.toLowerCase() : colorFor(name),
+    keptUntil: isISODate(s?.keptUntil) ? s.keptUntil : '', // the yearly renewal you chose to keep
     cancelledOn: status === 'cancelled' ? (isISODate(s?.cancelledOn) ? s.cancelledOn : today) : '',
     createdAt: str(s?.createdAt, 40) || new Date().toISOString(),
     updatedAt: str(s?.updatedAt, 40) || new Date().toISOString(),
@@ -299,6 +300,11 @@ export function createStore(storage = globalThis.localStorage) {
     /** A trial the user wants: it becomes a paid plan from the day the trial ended. */
     keepTrial(id, today) { return this.setStatus(id, 'active', today); },
     cancel(id, today) { return this.setStatus(id, 'cancelled', today); },
+    /** Keeping a yearly plan through the renewal on `date`: no more nudges until the next one. */
+    keepRenewal(id, date) {
+      const sub = state.subs.find(x => x.id === id);
+      return sub ? this.saveSub({ ...sub, keptUntil: date }) : null;
+    },
     /** Records a new price from `date` on, keeping the old one in the history. */
     changePrice(id, to, date = todayISO()) {
       const sub = state.subs.find(x => x.id === id);

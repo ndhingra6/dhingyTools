@@ -7,7 +7,7 @@ import { normalizeState as normalizeHome } from '../../home-maintenance/public/j
 import { normalizeState as normalizeCars } from '../../vehicle-log/public/js/store.js';
 import { currentOdometer, distPerDay, reminderStatus } from '../../vehicle-log/public/js/calc.js';
 import { normalizeState as normalizeSubs } from '../../subscription-tracker/public/js/store.js';
-import { trialAlerts, endedTrials, upcoming as upcomingCharges } from '../../subscription-tracker/public/js/billing.js';
+import { trialAlerts, endedTrials, upcoming as upcomingCharges, renewalNudges } from '../../subscription-tracker/public/js/billing.js';
 import { normalizeState as normalizeGifts, deliveryAlerts, upcoming as upcomingOccasions } from '../../gift-planner/public/js/store.js';
 import { normalizeState as normalizeMeals, SLOTS } from '../../meal-planner/public/js/store.js';
 import { normalizeState as normalizeMarket } from '../../marketplace-pricer/public/js/store.js';
@@ -92,8 +92,14 @@ export const SOURCES = [
       for (const a of trialAlerts(s.subs, today, WINDOW)) {
         out.push({ date: a.sub.trialEnd, level: a.daysLeft <= 1 ? 'today' : 'soon', title: `${a.sub.name}: free trial ends`, detail: 'Cancel before then if you don’t want it' });
       }
+      // Yearly plans get a "keep or cancel?" a few weeks ahead, in place of the plain renewal.
+      const nudged = new Set();
+      for (const n of renewalNudges(s.subs, today)) {
+        nudged.add(n.sub.id);
+        out.push({ date: n.date, title: `${n.sub.name}: keep or cancel?`, detail: `Renews yearly${n.amount > 0 ? ` for ${money(n.amount, cur)}` : ''}` });
+      }
       for (const c of upcomingCharges(s.subs, today, WINDOW)) {
-        if (c.kind !== 'renewal' || !(c.amount > 0)) continue;
+        if (c.kind !== 'renewal' || !(c.amount > 0) || nudged.has(c.sub.id)) continue;
         out.push({ date: c.date, title: `${c.sub.name} renews`, detail: money(c.amount, cur) });
       }
       return out;
