@@ -5,6 +5,7 @@ import { HOME_TYPES, FEATURES, GROUPS, templatesFor, featureOf } from './catalog
 import { UNITS, isISO, todayISO, firstDue, nextDate, toChoreDay } from './schedule.js';
 import { CURRENCIES } from './money.js';
 import { normalizeProject, projectCostLog } from './projects.js';
+import { normalizePro, proCostLog } from './pros.js';
 
 export const STORAGE_KEY = 'home-maint:v1';
 export const ALARMS = ['day', 'before', 'week', 'none'];
@@ -97,7 +98,7 @@ export function normalizeAppliance(a) {
 }
 
 export function emptyState() {
-  return { version: 1, home: normalizeHome({}), tasks: [], appliances: [], projects: [], settings: defaultSettings() };
+  return { version: 1, home: normalizeHome({}), tasks: [], appliances: [], projects: [], pros: [], settings: defaultSettings() };
 }
 
 export function normalizeState(raw) {
@@ -117,7 +118,14 @@ export function normalizeState(raw) {
     pids.add(p.id);
     return p;
   });
-  return { version: 1, home: normalizeHome(raw?.home), tasks, appliances, projects, settings: normalizeSettings(raw?.settings) };
+  const prIds = new Set();
+  const pros = (Array.isArray(raw?.pros) ? raw.pros.slice(0, 300) : []).map(x => {
+    const p = normalizePro(x);
+    if (prIds.has(p.id)) p.id = uid();
+    prIds.add(p.id);
+    return p;
+  });
+  return { version: 1, home: normalizeHome(raw?.home), tasks, appliances, projects, pros, settings: normalizeSettings(raw?.settings) };
 }
 
 /** A task made from a catalog template. */
@@ -137,12 +145,13 @@ export function costLog(state) {
     .sort((a, b) => b.date.localeCompare(a.date));
 }
 
-/** Money spent per year ({ '2026': 120.5 }), and per area for one year. Includes one-off projects. */
+/** Money spent per year ({ '2026': 120.5 }), and per area for one year. Includes one-off projects and pros' charges for jobs not linked to either. */
 export function spending(state, year) {
   const byYear = {};
   const byGroup = {};
   const entries = [...costLog(state).map(e => ({ date: e.date, cost: e.cost, group: e.task.group })),
-    ...projectCostLog(state).map(e => ({ date: e.date, cost: e.amount, group: e.project.group }))];
+    ...projectCostLog(state).map(e => ({ date: e.date, cost: e.amount, group: e.project.group })),
+    ...proCostLog(state).map(e => ({ date: e.date, cost: e.cost, group: 'general' }))];
   for (const e of entries) {
     const y = e.date.slice(0, 4);
     byYear[y] = Math.round(((byYear[y] || 0) + e.cost) * 100) / 100;
@@ -154,6 +163,11 @@ export function spending(state, year) {
 /** The appliances that go with a task (same feature). */
 export const appliancesFor = (state, task) => (task.feature ? state.appliances.filter(a => a.feature === task.feature) : []);
 export const groupOf = task => GROUPS[task.group] || GROUPS.custom;
+
+/** Saves a task's or project's title on the pros' jobs linked to it, so they still say what the job was once it's deleted. */
+function labelJobs(s, key, id, title) {
+  for (const p of s.pros) for (const j of p.jobs) if (j[key] === id) j.label = title;
+}
 
 // ---------- The store ----------
 
@@ -223,6 +237,7 @@ export function createStore(storage = globalThis.localStorage) {
     removeTask(id) {
       return commit(s => {
         const index = s.tasks.findIndex(t => t.id === id);
+        if (index >= 0) labelJobs(s, 'taskId', id, s.tasks[index].title);
         return index < 0 ? null : { item: s.tasks.splice(index, 1)[0], index };
       });
     },
@@ -317,11 +332,32 @@ export function createStore(storage = globalThis.localStorage) {
     removeProject(id) {
       return commit(s => {
         const index = s.projects.findIndex(p => p.id === id);
+        if (index >= 0) labelJobs(s, 'projectId', id, s.projects[index].title);
         return index < 0 ? null : { item: s.projects.splice(index, 1)[0], index };
       });
     },
     restoreProject({ item, index }) {
       commit(s => { if (!s.projects.some(p => p.id === item.id)) s.projects.splice(Math.min(index, s.projects.length), 0, item); });
+    },
+
+    pro: id => state.pros.find(p => p.id === id) || null,
+    /** Adds or changes a pro you've used (data is merged over what's saved). */
+    savePro(data) {
+      return commit(s => {
+        const prev = s.pros.find(p => p.id === data.id);
+        const p = normalizePro({ ...(prev || {}), ...data });
+        if (prev) s.pros[s.pros.indexOf(prev)] = p; else s.pros.push(p);
+        return p;
+      });
+    },
+    removePro(id) {
+      return commit(s => {
+        const index = s.pros.findIndex(p => p.id === id);
+        return index < 0 ? null : { item: s.pros.splice(index, 1)[0], index };
+      });
+    },
+    restorePro({ item, index }) {
+      commit(s => { if (!s.pros.some(p => p.id === item.id)) s.pros.splice(Math.min(index, s.pros.length), 0, item); });
     },
 
     setSettings(patch) {

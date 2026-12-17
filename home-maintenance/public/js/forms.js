@@ -3,6 +3,7 @@ import { store, today, money } from './ctx.js';
 import { h, icon, button, toast, openDialog, dialogHead, confirmDialog, field, segmented, downloadFile, plural } from './ui.js';
 import { GROUPS, FEATURES, featureOf } from './catalog.js';
 import { appliancesFor, amount } from './store.js';
+import { REHIRE, prosFor } from './pros.js';
 import { CURRENCIES, currencySymbol } from './money.js';
 import { loadSync, saveSync, subscribeUrl, webcalUrl, unpublish, TOKEN_URL } from './sync.js';
 import { syncNow, syncStatus } from './autosync.js';
@@ -77,6 +78,9 @@ export function taskDialog(task) {
     const doneCost = moneyBox('', { 'aria-label': 'Cost' });
     const spent = t.history.reduce((n, x) => n + (x.cost || 0), 0);
     const apps = isNew ? [] : appliancesFor(store.state, t);
+    const pros = isNew ? [] : prosFor(store.state, { taskId: t.id });
+    const prosNote = pros.length ? h('p', { class: 'muted small' }, icon('users'), ' Done by ', pros.map(({ pro }, i) => [i ? ', ' : '',
+      h('a', { href: '#/pros', onclick: () => close() }, pro.name), pro.rehire ? ` (${REHIRE[pro.rehire].toLowerCase()})` : ''])) : null;
 
     const history = t.history.length ? h('section', { class: 'set' },
       h('h3', null, icon('history'), 'Done before', spent ? h('span', { class: 'muted small spent' }, `${money(spent)} spent in all`) : null),
@@ -133,6 +137,7 @@ export function taskDialog(task) {
         })),
       h('p', { class: 'field-hint' }, 'Pick an earlier date if you did it a while ago. Add the cost (parts, a service call) to see yearly totals.')),
     history,
+    prosNote,
     h('div', { class: 'dlg-actions' },
       isNew ? null : button('Delete', {
         kind: 'ghost danger-text', ico: 'trash', onclick: () => {

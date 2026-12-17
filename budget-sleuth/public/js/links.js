@@ -9,6 +9,7 @@
 import { normalizeState as normalizeVehicles } from '../../../vehicle-log/public/js/store.js';
 import { normalizeState as normalizeHome, costLog } from '../../../home-maintenance/public/js/store.js';
 import { projectCostLog } from '../../../home-maintenance/public/js/projects.js';
+import { proCostLog } from '../../../home-maintenance/public/js/pros.js';
 import { normalizeState as normalizeGifts, PAID } from '../../../gift-planner/public/js/store.js';
 import { myCost } from '../../../gift-planner/public/js/spending.js';
 import { giftDate } from '../../../gift-planner/public/js/history.js';
@@ -47,7 +48,7 @@ export const SOURCES = [
     id: 'home-maint', name: 'Home Maintenance Calendar', key: 'home-maint:v1', url: '../../home-maintenance/public/',
     normalize: normalizeHome, kind: 'expense', defaultCategory: 'rent', icon: 'home',
     what: 'job costs', unit: ['cost', 'costs'],
-    blurb: 'What you paid for each home job (the cost you add when you tick it off), and parts bought and costs for one-off projects, are added as spending on the day you paid.',
+    blurb: 'What you paid for each home job (the cost you add when you tick it off), parts bought and costs for one-off projects, and what pros charged for jobs not tied to a task or project, are added as spending on the day you paid.',
     count: s => s.tasks.length,
     items(s) {
       const out = [];
@@ -59,6 +60,8 @@ export const SOURCES = [
         out.push({ id: `${task.id}:${date}:${n}`, date, amount: cost, kind: 'expense', note: task.title });
       }
       for (const c of projectCostLog(s)) out.push({ id: c.id, date: c.date, amount: c.amount, kind: 'expense', note: c.note });
+      // Pros' jobs linked to a task or project are already counted there.
+      for (const c of proCostLog(s)) if (c.cost > 0) out.push({ id: c.id, date: c.date, amount: c.cost, kind: 'expense', note: `${c.pro.name}: ${c.what}` });
       return out;
     },
   },

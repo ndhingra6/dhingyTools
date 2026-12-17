@@ -11,6 +11,7 @@ Upkeep for your home on a schedule. Pick your home type and what's in it, and it
 - **Costs:** add what a job cost when you mark it done (or later, in its history). Up next shows what you spent this year and last, by area, and the cost log downloads as a spreadsheet (CSV).
 - **Paid services as bills:** a task's dialog has a link to track it as a bill in Subscription Tracker (for a lawn service or pest control you pay for), filled in with how often it repeats and its next date.
 - **Appliances:** brand, model, serial number, filter or part size, install date, warranty end date and notes. Details show on the matching tasks (the furnace's filter size on "Replace the HVAC air filter"), warranties ending soon show on Up next, and warranty end dates go in your calendar with a reminder a month before.
+- **Pros you've used:** the plumber, the lawn service or the handyman: how to reach them, whether you'd hire them again, and each job they did with the date and what they charged. A job can be linked to a task or a project, and that task's dialog then shows who did it; if the task or project is deleted, the job keeps its name. A pro's charge for a job that isn't linked counts in your yearly spending and the cost log; for a linked job, log the cost on the task or project so it isn't counted twice.
 - **Sell the old one:** replacing an appliance? The tag button on it (Appliances page) opens Marketplace Pricer with the brand, model, age (from the install date) and filter size filled in.
 - **Printable checklist:** the next 3 or 12 months by month, or every task by area, with tick boxes and spaces to write the date and cost. Filter sizes and models are printed next to the jobs.
 - **A calendar link that updates itself:** the site has no server, so the calendar file is kept in a secret gist on your own GitHub account. Paste a GitHub token that can only make gists (Add to calendar → Link that updates itself); the app rewrites the gist a few seconds after every change (and once a day, so late jobs move to today), and Google or Apple Calendar subscribes to its link. The token stays in this browser (localStorage `home-maint:sync`) and isn't in backups. Anyone with the link can read the job list; Disconnect deletes the gist.
@@ -52,6 +53,7 @@ Layout:
 - `public/js/ics.js`: the calendar file (tasks and warranty end dates)
 - `public/js/sync.js`, `autosync.js`: the self-updating calendar link (GitHub Gist API) and when it's rewritten
 - `public/js/files.js`: the cost log CSV
+- `public/js/pros.js`, `views-pros.js`: pros you've used and their jobs
 - `public/js/views-more.js`: Appliances, the printable checklist, spending and warranty cards
 - `public/js/ui.js`, `icons.js`: shared with the 3DP Cost Calculator
 - `public/js/views.js`, `forms.js`: pages and dialogs
