@@ -8,7 +8,7 @@
 
   // Where each tool goes until you move it. A tool not listed here lands in the last group.
   const DEFAULTS = [
-    { name: 'Money', tools: ['Budget Sleuth', 'Subscription Tracker', 'Bill Splitter', 'Marketplace Pricer', '3DP Cost Calculator'] },
+    { name: 'Money', tools: ['Budget Sleuth', 'Subscription Tracker', 'Bill Splitter', 'Marketplace Pricer', '3DP Cost Calculator', 'Quant Lab'] },
     { name: 'Home', tools: ['Home Maintenance Calendar', 'Shopping List', 'Document & ID Expiry Tracker'] },
     { name: 'Food', tools: ['Meal Planner', 'Pantry & Freezer'] },
     { name: 'Car', tools: ['Vehicle Log'] },

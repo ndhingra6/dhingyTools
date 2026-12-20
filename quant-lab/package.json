@@ -1,0 +1,14 @@
+{
+  "name": "quant-lab",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Options pricing (Black-Scholes, binomial trees, Monte Carlo), multi-leg strategy payoffs, a strategy backtester and a delta-hedging simulator, all in the browser.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test",
+    "serve": "node scripts/serve.mjs"
+  }
+}

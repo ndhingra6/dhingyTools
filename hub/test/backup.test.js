@@ -119,3 +119,17 @@ test('Trip Planner trips are part of the backup', () => {
   assert.equal(rows[0].summary, '2 trips');
   assert.deepEqual(rows[0].keys.sort(), ['trip-planner:mode', 'trip-planner:v1']);
 });
+
+test('Quant Lab inputs, legs and price file are part of the backup', () => {
+  assert.equal(appOf('quant-lab:v1').id, 'quant-lab');
+  assert.equal(appOf('quant-lab:palette').id, 'quant-lab');
+  const data = {
+    'quant-lab:v1': JSON.stringify({ builder: { legs: [{}, {}, {}, {}] }, backtest: { csv: { dates: [], close: [] } } }),
+    'quant-lab:mode': 'dark',
+  };
+  const [d] = describe(data);
+  assert.equal(d.app.id, 'quant-lab');
+  assert.equal(d.keys.length, 2);
+  assert.equal(d.summary, '4 strategy legs, a price file');
+  assert.equal(describe({ 'quant-lab:v1': '{}' })[0].summary, '0 strategy legs');
+});

@@ -81,6 +81,10 @@ export const APPS = [
     id: 'party-planner', name: 'Party Planner', prefixes: ['party-planner:'], main: 'party-planner:v1',
     summary: d => plural(len(d?.parties), 'party', 'parties'),
   },
+  {
+    id: 'quant-lab', name: 'Quant Lab', prefixes: ['quant-lab:'], main: 'quant-lab:v1',
+    summary: d => `${plural(len(d?.builder?.legs), 'strategy leg')}${d?.backtest?.csv ? ', a price file' : ''}`,
+  },
 ];
 
 /**
