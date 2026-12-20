@@ -2,12 +2,13 @@
 import { store, today } from './ctx.js';
 import * as V from './views.js';
 import { garage } from './garage-view.js';
+import { writer } from './writer-view.js';
 import { settingsDialog, itemDialog } from './forms.js';
 import { h, toast, downloadFile } from './ui.js';
 import { readPrefill } from './prefill.js';
 
 const view = document.getElementById('view');
-const TITLES = { items: 'Items', sold: 'Sold & earnings', page: 'Sale page', garage: 'Garage sale' };
+const TITLES = { items: 'Items', sold: 'Sold & earnings', page: 'Sale page', garage: 'Garage sale', writer: 'Listing writer' };
 
 function route() {
   const name = location.hash.replace(/^#\/?/, '').split(/[/?]/)[0] || 'items';
@@ -19,6 +20,7 @@ function build(name) {
     case 'sold': return V.sold();
     case 'page': return V.salePage();
     case 'garage': return garage();
+    case 'writer': return writer();
     default: return V.items();
   }
 }
