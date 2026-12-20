@@ -81,16 +81,20 @@ export const APPS = [
     id: 'party-planner', name: 'Party Planner', prefixes: ['party-planner:'], main: 'party-planner:v1',
     summary: d => plural(len(d?.parties), 'party', 'parties'),
   },
+  {
+    id: 'options-paper-trader', name: 'Options Paper Trader', prefixes: ['options-paper-trader:'], main: 'options-paper-trader:v1',
+    summary: d => plural(len(d?.trades), 'trade'),
+  },
 ];
 
 /**
  * Keys that are never backed up or overwritten: the Anthropic API key, the
- * stock widget's Finnhub key, the GitHub token for the self-updating calendar and the sync
+ * stock widget's Finnhub key, the Options Paper Trader's MarketData.app token, the GitHub token for the self-updating calendar and the sync
  * settings (GitHub token and passphrase) stay in this browser, and
  * "last backup" dates belong to each tool's own backup reminder.
  */
 export function isSecret(key) {
-  return key === 'gift-planner:anthropic-key' || key === 'dt-finnhub-key' || key === 'dt-cloud-sync' || key === 'dt-calendar-link' || key === 'home-maint:sync' || /:last-backup$/.test(key);
+  return key === 'gift-planner:anthropic-key' || key === 'dt-finnhub-key' || key === 'options-paper-trader:token' || key === 'dt-cloud-sync' || key === 'dt-calendar-link' || key === 'home-maint:sync' || /:last-backup$/.test(key);
 }
 
 /** The tool a key belongs to, or null. */

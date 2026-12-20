@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Options Paper Trader</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div>
+      <a class="home-link" href="../../">← dhingyTools</a>
+      <h1>Options Paper Trader</h1>
+    </div>
+    <div class="header-actions">
+      <button id="refresh-btn" type="button">Refresh prices</button>
+      <button id="settings-btn" type="button" class="secondary">Settings</button>
+    </div>
+  </header>
+  <p id="price-status" class="muted"></p>
+
+  <section id="summary" class="cards"></section>
+
+  <section class="panel">
+    <h2>Log a trade</h2>
+    <form id="trade-form" autocomplete="off">
+      <label>Ticker <input name="underlying" required placeholder="AAPL" maxlength="6"></label>
+      <label>Type
+        <select name="type"><option value="call">Call</option><option value="put">Put</option></select>
+      </label>
+      <label>Expiry <input name="expiry" type="date" required></label>
+      <label>Strike <input name="strike" type="number" step="0.01" min="0.01" required></label>
+      <label>Action
+        <select name="action">
+          <option value="BTO">Buy to open</option>
+          <option value="STO">Sell to open</option>
+          <option value="STC">Sell to close</option>
+          <option value="BTC">Buy to close</option>
+        </select>
+      </label>
+      <label>Contracts <input name="contracts" type="number" step="1" min="1" value="1" required></label>
+      <label>Premium / share <input name="premium" type="number" step="0.01" min="0" required placeholder="2.35"></label>
+      <label>Fees ($) <input name="fees" type="number" step="0.01" min="0" value="0"></label>
+      <label>Trade date <input name="date" type="date" required></label>
+      <label class="wide">Note <input name="note" maxlength="200" placeholder="Why I took it"></label>
+      <div class="form-actions wide">
+        <button type="submit">Add trade</button>
+        <button type="button" id="quote-btn" class="secondary">Get current price</button>
+        <span id="form-msg" class="muted"></span>
+      </div>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>Open positions</h2>
+    <div class="table-wrap"><table id="open-table"></table></div>
+  </section>
+
+  <section class="panel">
+    <h2>Closed positions</h2>
+    <div class="table-wrap"><table id="closed-table"></table></div>
+  </section>
+
+  <section class="panel">
+    <h2>Trade log</h2>
+    <div id="log-errors" class="errors"></div>
+    <div class="table-wrap"><table id="log-table"></table></div>
+  </section>
+
+  <dialog id="settings-dialog">
+    <form method="dialog" id="settings-form">
+      <h2>Settings</h2>
+      <label>MarketData.app API token
+        <input name="token" type="password" autocomplete="off" placeholder="Paste your free token">
+      </label>
+      <p class="muted small">Stored only in this browser. Never included in exports. Free token at marketdata.app (100 requests a day, delayed prices).</p>
+      <label>Starting cash ($) <input name="startingCash" type="number" step="0.01"></label>
+      <div class="form-actions">
+        <button value="save">Save</button>
+        <button value="cancel" class="secondary" formnovalidate>Cancel</button>
+      </div>
+      <hr>
+      <h3>Backup</h3>
+      <div class="form-actions">
+        <button type="button" id="export-btn" class="secondary">Export JSON</button>
+        <button type="button" id="export-csv-btn" class="secondary">Export trades CSV</button>
+        <label class="file-btn secondary">Import JSON<input type="file" id="import-file" accept="application/json,.json" hidden></label>
+        <button type="button" id="clear-btn" class="danger">Delete all trades</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="app.js"></script>
+  <script type="module" src="../../hub/js/install.js"></script>
+</body>
+</html>
