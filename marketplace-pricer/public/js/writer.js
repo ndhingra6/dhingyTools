@@ -2,16 +2,15 @@
 // title, a Facebook Marketplace title, a description and three price tiers
 // for each, from recent sold and asking prices it finds with web search.
 //
-// It runs in the browser with the user's own Anthropic API key, which stays in
-// this browser's localStorage and is never put in a backup. Only the pasted
+// It is optional and off until the user saves their own Anthropic API key
+// (each run is charged to their Anthropic account). The key stays in this
+// browser's localStorage and is never put in a backup. Only the pasted
 // lines, the chosen sites, an optional area and the currency are sent.
 // No DOM here (the page is writer-view.js), so this is unit-tested with a fake client.
 import { CONDITIONS, CATEGORIES, nicePrice } from './pricing.js';
 
 export const WRITER_MODEL = 'claude-opus-5-5';
 const KEY_STORAGE = 'mkt-pricer:anthropic-key';
-/** Gift Planner's key, on the same site; used when this tool has none of its own. */
-const SHARED_KEY_STORAGE = 'gift-planner:anthropic-key';
 const RESULTS_STORAGE = 'mkt-pricer:writer';
 export const MAX_LINES = 30;
 /** Items per request: small batches keep each answer short and show progress. */
@@ -27,13 +26,8 @@ export const TIERS = {
 const store = () => globalThis.localStorage;
 function readKey(k) { try { return store()?.getItem(k) || ''; } catch { return ''; } }
 
-/** { key, shared }: shared is true when the key comes from Gift Planner. */
-export function getKey() {
-  const own = readKey(KEY_STORAGE);
-  if (own) return { key: own, shared: false };
-  const shared = readKey(SHARED_KEY_STORAGE);
-  return { key: shared, shared: !!shared };
-}
+/** The key saved for this tool, or ''. With no key the writer is off and nothing is sent or charged. */
+export function getKey() { return readKey(KEY_STORAGE); }
 export function setKey(key) {
   try {
     if (key && key.trim()) store().setItem(KEY_STORAGE, key.trim()); else store().removeItem(KEY_STORAGE);

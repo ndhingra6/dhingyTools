@@ -35,25 +35,28 @@ const persist = () => saveResults(results, usage);
 // ---------- API key ----------
 
 function keyCard() {
-  const { key, shared } = getKey();
+  const key = getKey();
   if (key && !editingKey) {
     return h('p', { class: 'muted small key-line' }, icon('check'),
-      shared ? ' Using the Anthropic API key saved in Gift Planner. ' : ' Your Anthropic API key is saved in this browser. ',
-      h('button', { type: 'button', class: 'linkish', onclick: () => { editingKey = true; rerender(); } }, shared ? 'Use a different key' : 'Change or remove'));
+      ' The writer is on: your Anthropic API key is saved in this browser, and each run is charged to your Anthropic account. ',
+      h('button', { type: 'button', class: 'linkish', onclick: () => { editingKey = true; rerender(); } }, 'Change or remove'));
   }
   const box = h('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', placeholder: 'sk-ant-…', 'data-key': 'apikey', 'aria-label': 'Anthropic API key' });
   return h('section', { class: 'card' },
-    h('div', { class: 'card-head' }, h('h2', null, icon('gear'), 'Your Anthropic API key')),
-    h('p', { class: 'muted small' }, 'The writer uses Claude with your own key, billed to your Anthropic account. Get one at ',
+    h('div', { class: 'card-head' }, h('h2', null, icon('gear'), 'Turn on the writer (optional)')),
+    h('p', { class: 'small' }, h('strong', null, 'Off unless you add a key. It costs money: '),
+      'each run is charged to your own Anthropic account, usually about 5–10¢ an item. Without a key, Marketplace Pricer is free and never contacts Anthropic.'),
+    h('p', { class: 'muted small' }, 'Get a key at ',
       h('a', { href: 'https://console.anthropic.com/settings/keys', target: '_blank', rel: 'noopener noreferrer' }, 'console.anthropic.com'),
-      ' → API keys. It stays in this browser only and is never put in a backup.'),
+      ' → API keys. It stays in this browser only and is never put in a backup. Gift Planner’s key isn’t used here; each tool needs its own.'),
     h('form', { class: 'key-form', onsubmit: e => {
       e.preventDefault();
       const v = box.value.trim();
       if (!v) return;
-      setKey(v); editingKey = false; toast('Key saved'); rerender();
+      if (!/^sk-ant-/.test(v)) { toast('That doesn’t look like an Anthropic API key (they start with sk-ant-).'); return; }
+      setKey(v); editingKey = false; toast('Key saved. The writer is on.'); rerender();
     } }, box, button('Save key', { kind: 'primary', type: 'submit' }),
-    key && !shared ? button('Remove', { kind: 'ghost danger-text', onclick: () => { setKey(''); editingKey = false; toast('Key removed'); rerender(); } }) : null,
+    key ? button('Remove key', { kind: 'ghost danger-text', onclick: () => { setKey(''); editingKey = false; toast('Key removed. The writer is off.'); rerender(); } }) : null,
     key ? button('Cancel', { kind: 'ghost', onclick: () => { editingKey = false; rerender(); } }) : null));
 }
 
@@ -80,7 +83,8 @@ function linesToSend() {
 }
 
 async function start() {
-  const { key } = getKey();
+  const key = getKey();
+  if (!key) return;
   const lines = linesToSend();
   const chosen = Object.keys(SITES).filter(s => sites[s]);
   const controller = new AbortController();
@@ -122,7 +126,7 @@ async function start() {
 }
 
 function inputCard() {
-  const { key } = getKey();
+  const key = getKey();
   const lines = parseLines(draft);
   const extra = String(draft).split(/\r?\n/).filter(x => x.trim()).length > MAX_LINES;
   const anySite = Object.values(sites).some(Boolean);
@@ -152,7 +156,7 @@ function inputCard() {
       run
         ? [button('Stop', { ico: 'x', onclick: () => run?.controller.abort() }), h('span', { class: 'muted small writer-progress', 'aria-live': 'polite' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), run.progress)]
         : [button(lines.length > 1 ? `Write ${lines.length} listings` : 'Write listing', { kind: 'primary', ico: 'sparkle', disabled: !key || !lines.length || !anySite, onclick: start }),
-          lines.length ? h('span', { class: 'muted small' }, `Usually ${lines.length * 20 < 60 ? 'under a minute' : `${Math.ceil(lines.length / 3)} minutes or so`} and about $${guess.low.toFixed(2)}–$${guess.high.toFixed(2)} on your key.`) : null]),
+          !key ? h('span', { class: 'muted small' }, 'Off until you add a key above.') : lines.length ? h('span', { class: 'muted small' }, `Usually ${lines.length * 20 < 60 ? 'under a minute' : `${Math.ceil(lines.length / 3)} minutes or so`} and about $${guess.low.toFixed(2)}–$${guess.high.toFixed(2)}, charged to your Anthropic account.`) : null]),
     lastError ? h('p', { class: 'field-hint warn', role: 'alert' }, lastError) : null,
     h('details', { class: 'more how' },
       h('summary', null, 'How does it work?'),
