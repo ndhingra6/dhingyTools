@@ -35,9 +35,9 @@ On GitHub Pages it's served from `gift-planner/public/`.
 
 Gift Planner can't call Amazon or Google from your browser: they don't allow it, and Google's search API is closed to new users. So the built-in suggestions come from a small library of gift ideas, matched to the interests you add. They work offline, and each one opens a store search with your budget filled in.
 
-For real products, add your own Anthropic API key in **Settings** (get one at console.anthropic.com → API keys). **Find gifts → Search the web** then asks Claude to search the web, looking at Amazon first, and return 6–8 products that are on sale now, within budget and suited to the person's interests. You can save any of them as an idea with one click.
+Live search is optional and **off unless you add a key**, because it costs money. For real products, add your own Anthropic API key in **Settings** (get one at console.anthropic.com → API keys). **Find gifts → Search the web** then asks Claude to search the web, looking at Amazon first, and return 6–8 products that are on sale now, within budget and suited to the person's interests. You can save any of them as an idea with one click.
 
-- **Cost:** each search is billed to your Anthropic account, usually about 10–30¢. The app shows an estimate after each search.
+- **Cost (it costs money):** each search is charged to your own Anthropic account, usually about 10–30¢. Without a key Gift Planner is free and never contacts Anthropic. The app shows an estimate after each search.
 - **Privacy:** only the person's interests, relationship and budget, your store region, and any note you type are sent to Anthropic. Their name and private notes are not.
 - **The key:** it's stored only in this browser (localStorage) and is never included in backups. Anyone using the same browser profile could use it, so only save it on your own device.
 - **Safety fallback:** if the model's safety check declines a request, the API retries on a fallback model in the same call.
