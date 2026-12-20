@@ -5,6 +5,7 @@ import { CONDITIONS, CATEGORIES, totals, byMonth, byPlace, staleDrop, daysBetwee
 import { itemDialog, soldDialog, deleteItem } from './forms.js';
 import { saleData, saleLink, cleanSale } from './sharecode.js';
 import { saleDocument } from './salepage.js';
+import { writeFor } from './writer-view.js';
 
 const S = () => store.state.settings;
 const fmtDate = iso => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: iso.slice(0, 4) === today().slice(0, 4) ? undefined : 'numeric' });
@@ -76,6 +77,7 @@ function itemRow(item) {
         ? h('button', { type: 'button', class: 'icon-btn sm', title: 'Not sold after all: put it back on sale', 'aria-label': `Put ${item.name} back on sale`, onclick: () => { store.setStatus(item.id, 'listed'); toast(`${item.name} is for sale again`); } }, icon('undo'))
         : button('Mark sold', { kind: 'small soft', ico: 'check', title: 'Mark as sold', 'aria-label': `Mark ${item.name} as sold`, onclick: () => soldDialog(item) }),
       !sold ? h('button', { type: 'button', class: 'icon-btn sm', title: 'Copy listing text', 'aria-label': `Copy listing text for ${item.name}`, onclick: () => copyText(listingText(item, money), 'Listing text copied. Paste it into your listing.') }, icon('copy')) : null,
+      !sold ? h('button', { type: 'button', class: 'icon-btn sm', title: 'Write an eBay or Facebook listing with prices from comps', 'aria-label': `Write a listing for ${item.name}`, onclick: () => writeFor(item) }, icon('sparkle')) : null,
       h('button', { type: 'button', class: 'icon-btn sm', title: 'Edit', 'aria-label': `Edit ${item.name}`, onclick: () => itemDialog(item) }, icon('edit')),
       h('button', { type: 'button', class: 'icon-btn sm', title: 'Delete', 'aria-label': `Delete ${item.name}`, onclick: () => deleteItem(item) }, icon('trash'))));
 }
