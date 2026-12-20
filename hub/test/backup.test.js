@@ -30,6 +30,8 @@ test('keys belong to the right tool; secrets are recognised', () => {
   assert.ok(isSecret('dt-finnhub-key'));
   assert.ok(isSecret('subscription-tracker:last-backup'));
   assert.ok(!isSecret('vehicle-log:v1'));
+  assert.ok(isSecret('options-paper-trader:token'));
+  assert.equal(appOf('options-paper-trader:v1').id, 'options-paper-trader');
 });
 
 test('a backup holds every tool key but never secrets or other sites’ keys', () => {
