@@ -12,6 +12,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const money = (n) => (n == null ? '—' : (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const pnlClass = (n) => (n == null || n === 0 ? '' : n > 0 ? 'pos' : 'neg');
 const localToday = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+const localDay = (iso) => { const d = new Date(iso); if (Number.isNaN(d.getTime())) return ''; d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
 
 // state.marks: { [occKey]: { mark, source: 'api' | 'manual', underlyingPrice, updated } }
@@ -52,7 +53,6 @@ function render() {
     const u = unrealizedPnl(p, marks[p.key]);
     const dte = daysToExpiry(p.expiry, today);
     const dteText = dte < 0 ? '<span class="warn">expired</span>' : dte;
-    const iv = m?.underlyingPrice != null ? intrinsicValue(p.type, p.strike, m.underlyingPrice) : null;
     return `<tr>
       <td>${esc(describe(p))}<div class="small muted">${esc(p.key)}</div></td>
       <td>${p.qty > 0 ? 'Long' : 'Short'}</td><td>${Math.abs(p.qty)}</td><td>${p.avg.toFixed(2)}</td>
@@ -60,7 +60,7 @@ function render() {
       <td>${m?.underlyingPrice != null ? Number(m.underlyingPrice).toFixed(2) : '—'}</td>
       <td>${dteText}</td>
       <td class="${pnlClass(u)}">${money(u)}</td><td class="${pnlClass(p.realized)}">${money(p.realized)}</td>
-      <td><button class="link" data-close="${esc(p.key)}">Close</button>${dte < 0 && iv != null ? `<button class="link" data-settle="${esc(p.key)}" title="Close at intrinsic value ${iv.toFixed(2)}">Settle</button>` : ''}</td>
+      <td><button class="link" data-close="${esc(p.key)}">Close</button>${dte < 0 ? `<button class="link" data-settle="${esc(p.key)}" title="Close at what it was worth at expiry, from the stock's closing price that day">Settle</button>` : ''}</td>
     </tr>`;
   }).join('')}</tbody>` : '<tbody><tr><td class="empty">No open positions.</td></tr></tbody>';
 
@@ -120,7 +120,8 @@ async function refreshPrices() {
     status.textContent = `Fetching ${i + 1} of ${keys.length}…`;
     try {
       const q = await fetchQuote(key);
-      state.marks[key] = { mark: q.mark, source: 'api', underlyingPrice: q.underlyingPrice, updated: q.updated, fetchedAt: new Date().toISOString() };
+      const fetchedAt = new Date().toISOString();
+      state.marks[key] = { mark: q.mark, source: 'api', underlyingPrice: q.underlyingPrice, underlyingAt: q.underlyingPrice != null ? fetchedAt : null, updated: q.updated, fetchedAt };
     } catch (e) {
       failures.push(`${key}: ${e.message}`);
       if (/token|limit/i.test(e.message)) break; // no point continuing
@@ -207,10 +208,23 @@ document.addEventListener('click', (e) => {
   form.action.value = p.qty > 0 ? 'STC' : 'BTC';
   form.contracts.value = Math.abs(p.qty);
   const m = state.marks[key];
-  if (settleBtn && m?.underlyingPrice != null) {
-    form.premium.value = intrinsicValue(p.type, p.strike, m.underlyingPrice).toFixed(2);
+  if (settleBtn) {
+    // Expired contracts aren't refreshed, so the last stock price we have can
+    // be from days before expiry. Ask for the close on expiry day instead,
+    // offering the saved price only when it was fetched on that day.
+    const known = m?.underlyingPrice != null ? Number(m.underlyingPrice) : null;
+    const knownDay = m?.underlyingAt ? localDay(m.underlyingAt) : '';
+    const onExpiry = known != null && knownDay === p.expiry;
+    const hint = known == null ? ''
+      : onExpiry ? ` (fetched on expiry day: ${known.toFixed(2)})`
+      : ` (the last price fetched was ${known.toFixed(2)}${knownDay ? ` on ${knownDay}` : ''}, which may be out of date)`;
+    const answer = prompt(`${p.underlying} closing price on ${p.expiry}${hint}:`, onExpiry ? known.toFixed(2) : '');
+    if (answer == null) return;
+    const close = Number(answer);
+    if (answer.trim() === '' || !(close >= 0)) { alert('Type the stock price as a number, like 182.50.'); return; }
+    form.premium.value = intrinsicValue(p.type, p.strike, close).toFixed(2);
     form.date.value = p.expiry;
-    form.note.value = 'Settled at expiry (intrinsic value)';
+    form.note.value = `Settled at expiry (${p.underlying} closed at ${close.toFixed(2)})`;
   } else {
     form.premium.value = m ? Number(m.mark).toFixed(2) : '';
     form.date.value = localToday();
@@ -226,6 +240,9 @@ function openSettings() {
   const sf = $('#settings-form');
   sf.token.value = getToken();
   sf.startingCash.value = state.settings.startingCash;
+  // A dialog keeps its last returnValue when closed with Esc or close(), so
+  // clear it: otherwise an earlier Save would apply again on the next close.
+  dialog.returnValue = '';
   dialog.showModal();
 }
 $('#settings-btn').addEventListener('click', openSettings);
@@ -267,13 +284,13 @@ $('#import-file').addEventListener('change', async (e) => {
     const data = parseBackup(await file.text());
     if (!confirm(`Replace your ${state.trades.length} trades with ${data.trades.length} from the file?`)) return;
     state = data;
-    save(); render(); dialog.close();
+    save(); render(); dialog.close('import');
   } catch (err) { alert(`Could not import: ${err.message}`); }
 });
 $('#clear-btn').addEventListener('click', () => {
   if (!confirm('Delete every trade and price? Export a backup first if you want to keep them.')) return;
   state = { trades: [], settings: state.settings, marks: {} };
-  save(); render(); dialog.close();
+  save(); render(); dialog.close('clear');
 });
 
 render();
