@@ -164,6 +164,20 @@ export function parseOptionQuote(json) {
     updated: updated ? new Date(updated * 1000).toISOString() : null };
 }
 
+// The stock's daily close on the expiry date (or the last trading day before
+// it) from a MarketData.app daily candles reply: { close, date } or null.
+export function parseDailyClose(json, expiry) {
+  if (!json || json.s !== 'ok' || !Array.isArray(json.c) || !Array.isArray(json.t)) return null;
+  let best = null;
+  json.t.forEach((t, i) => {
+    const close = Number(json.c[i]);
+    if (!Number.isFinite(close)) return;
+    const date = new Date(t * 1000).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+    if (date <= expiry && (!best || date > best.date)) best = { close, date };
+  });
+  return best;
+}
+
 // Checks an imported backup file and returns clean data, or throws.
 export function parseBackup(text) {
   const data = JSON.parse(text);

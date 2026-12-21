@@ -86,3 +86,14 @@ test('helpers', () => {
   assert.throws(() => parseBackup('{"trades":[{"underlying":""}]}'));
   assert.equal(parseBackup(JSON.stringify({ trades: [tr({ action: 'BTO', contracts: 1, premium: 1 })] })).trades.length, 1);
 });
+
+test('daily close on expiry day, or the last trading day before it', async () => {
+  const { parseDailyClose } = await import('../public/core.js');
+  // Daily candles stamped at midnight New York time (05:00 UTC in January).
+  const day = (d) => Date.parse(`${d}T05:00:00Z`) / 1000;
+  const json = { s: 'ok', c: [148, 151.25, 160], t: [day('2027-01-14'), day('2027-01-15'), day('2027-01-19')] };
+  assert.deepEqual(parseDailyClose(json, '2027-01-15'), { close: 151.25, date: '2027-01-15' });
+  assert.deepEqual(parseDailyClose(json, '2027-01-16'), { close: 151.25, date: '2027-01-15' }, 'Saturday expiry uses Friday');
+  assert.equal(parseDailyClose(json, '2027-01-13'), null);
+  assert.equal(parseDailyClose({ s: 'no_data' }, '2027-01-15'), null);
+});
