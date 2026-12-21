@@ -1,11 +1,12 @@
 import {
   ACTIONS, MULTIPLIER, validateTrade, normalizeTrade, buildPositions, occSymbol,
-  unrealizedPnl, daysToExpiry, summarize, parseOptionQuote, intrinsicValue, parseBackup,
+  unrealizedPnl, daysToExpiry, summarize, parseOptionQuote, intrinsicValue, parseBackup, parseDailyClose,
 } from './core.js';
 
 const STORE_KEY = 'options-paper-trader:v1';
 const TOKEN_KEY = 'options-paper-trader:token';
 const API = 'https://api.marketdata.app/v1/options/quotes/';
+const STOCK_API = 'https://api.marketdata.app/v1/stocks/candles/D/';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -52,7 +53,6 @@ function render() {
     const u = unrealizedPnl(p, marks[p.key]);
     const dte = daysToExpiry(p.expiry, today);
     const dteText = dte < 0 ? '<span class="warn">expired</span>' : dte;
-    const iv = m?.underlyingPrice != null ? intrinsicValue(p.type, p.strike, m.underlyingPrice) : null;
     return `<tr>
       <td>${esc(describe(p))}<div class="small muted">${esc(p.key)}</div></td>
       <td>${p.qty > 0 ? 'Long' : 'Short'}</td><td>${Math.abs(p.qty)}</td><td>${p.avg.toFixed(2)}</td>
@@ -60,7 +60,7 @@ function render() {
       <td>${m?.underlyingPrice != null ? Number(m.underlyingPrice).toFixed(2) : '—'}</td>
       <td>${dteText}</td>
       <td class="${pnlClass(u)}">${money(u)}</td><td class="${pnlClass(p.realized)}">${money(p.realized)}</td>
-      <td><button class="link" data-close="${esc(p.key)}">Close</button>${dte < 0 && iv != null ? `<button class="link" data-settle="${esc(p.key)}" title="Close at intrinsic value ${iv.toFixed(2)}">Settle</button>` : ''}</td>
+      <td><button class="link" data-close="${esc(p.key)}">Close</button>${dte < 0 ? `<button class="link" data-settle="${esc(p.key)}" title="Close at intrinsic value, using the stock's close on expiry day">Settle</button>` : ''}</td>
     </tr>`;
   }).join('')}</tbody>` : '<tbody><tr><td class="empty">No open positions.</td></tr></tbody>';
 
@@ -207,18 +207,54 @@ document.addEventListener('click', (e) => {
   form.action.value = p.qty > 0 ? 'STC' : 'BTC';
   form.contracts.value = Math.abs(p.qty);
   const m = state.marks[key];
-  if (settleBtn && m?.underlyingPrice != null) {
-    form.premium.value = intrinsicValue(p.type, p.strike, m.underlyingPrice).toFixed(2);
+  const msg = $('#form-msg');
+  msg.className = 'muted';
+  if (settleBtn) {
     form.date.value = p.expiry;
-    form.note.value = 'Settled at expiry (intrinsic value)';
-  } else {
-    form.premium.value = m ? Number(m.mark).toFixed(2) : '';
-    form.date.value = localToday();
+    form.premium.value = '';
+    form.note.value = '';
+    msg.textContent = `Looking up ${p.underlying}'s close on ${p.expiry}…`;
+    form.scrollIntoView({ behavior: 'smooth' });
+    settleAtExpiry(p, m).then((text) => { msg.textContent = text; });
+    return;
   }
-  $('#form-msg').className = 'muted';
-  $('#form-msg').textContent = 'Check the closing price, then press Add trade.';
+  form.premium.value = m ? Number(m.mark).toFixed(2) : '';
+  form.date.value = localToday();
+  msg.textContent = 'Check the closing price, then press Add trade.';
   form.scrollIntoView({ behavior: 'smooth' });
 });
+
+// Settles at intrinsic value from the stock's close on expiry day. The price
+// saved by the last refresh is from before expiry (refresh skips expired
+// contracts), so it is only a fallback, with a warning.
+async function fetchExpiryClose(symbol, expiry) {
+  const token = getToken();
+  if (!token) return null;
+  const from = new Date(`${expiry}T12:00:00Z`);
+  from.setUTCDate(from.getUTCDate() - 7);
+  const url = `${STOCK_API}${encodeURIComponent(symbol)}/?from=${from.toISOString().slice(0, 10)}&to=${expiry}`;
+  try {
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+    return res.ok ? parseDailyClose(await res.json(), expiry) : null;
+  } catch { return null; }
+}
+async function settleAtExpiry(p, m) {
+  const fill = (price, note) => {
+    form.premium.value = intrinsicValue(p.type, p.strike, price).toFixed(2);
+    form.note.value = note;
+  };
+  const c = await fetchExpiryClose(p.underlying, p.expiry);
+  if (c) {
+    fill(c.close, `Settled at expiry: ${p.underlying} closed at ${c.close} on ${c.date}`);
+    return `Filled from ${p.underlying}'s close of ${c.close} on ${c.date}. Check it, then press Add trade.`;
+  }
+  if (m?.underlyingPrice != null) {
+    const when = m.fetchedAt ? new Date(m.fetchedAt).toLocaleDateString() : 'your last refresh';
+    fill(m.underlyingPrice, `Settled at expiry (${p.underlying} at ${m.underlyingPrice}, price from ${when})`);
+    return `Couldn't get ${p.underlying}'s close on ${p.expiry}, so this uses ${m.underlyingPrice} from ${when}, before expiry. Change the premium to the intrinsic value at the real close, then press Add trade.`;
+  }
+  return `Couldn't get ${p.underlying}'s close on ${p.expiry}. Type the intrinsic value as the premium (0 if it expired worthless), then press Add trade.`;
+}
 
 // ---------- settings and backup ----------
 const dialog = $('#settings-dialog');
@@ -226,6 +262,7 @@ function openSettings() {
   const sf = $('#settings-form');
   sf.token.value = getToken();
   sf.startingCash.value = state.settings.startingCash;
+  dialog.returnValue = ''; // Esc leaves returnValue as it was, so clear the last Save
   dialog.showModal();
 }
 $('#settings-btn').addEventListener('click', openSettings);
@@ -267,13 +304,13 @@ $('#import-file').addEventListener('change', async (e) => {
     const data = parseBackup(await file.text());
     if (!confirm(`Replace your ${state.trades.length} trades with ${data.trades.length} from the file?`)) return;
     state = data;
-    save(); render(); dialog.close();
+    save(); render(); dialog.close('done');
   } catch (err) { alert(`Could not import: ${err.message}`); }
 });
 $('#clear-btn').addEventListener('click', () => {
   if (!confirm('Delete every trade and price? Export a backup first if you want to keep them.')) return;
   state = { trades: [], settings: state.settings, marks: {} };
-  save(); render(); dialog.close();
+  save(); render(); dialog.close('done');
 });
 
 render();
